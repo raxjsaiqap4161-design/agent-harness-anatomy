@@ -5,9 +5,7 @@ What information could the next decision actually use?
 Explore three interactive studies on [OpenHands](site/ep1/),
 [Cline](site/ep2/) and [Codex](site/ep3/).
 
-**Live site** — <PUBLIC_URL>
-
-Replace the placeholder after verifying the deployed GitHub Pages URL.
+**Live site** — https://raxjsaiqap4161-design.github.io/agent-harness-anatomy/
 
 - [繁體中文摘要](docs/trilogy-summary-zh.md)
 - [三部曲架構深讀](docs/trilogy-architecture-deep-dive-zh.md)
