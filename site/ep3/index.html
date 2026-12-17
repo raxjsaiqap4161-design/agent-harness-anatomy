@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>失蹤的錯誤行｜Agent Harness Anatomy · Codex</title>
+  <style>:root{--paper:#f9f7ef;--page:#fffdf7;--ink:#222823;--muted:#565e55;--line:#cecec0;--rule:#80887b;--green:#204f3d;--light:#e3ebdf;--rust:#9b402b;--serif:Georgia,"Songti TC","PMingLiU","SimSun",serif;}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 100%/1.75 system-ui,Microsoft JhengHei,sans-serif; overflow-wrap: anywhere }
+main, .mast, footer { width: min(46rem,100% - 2.25rem); margin: auto }
+.mast { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 1.25rem 0 1rem; border-bottom: 1px solid var(--rule); color: var(--muted); font: .85rem ui-monospace, Consolas, monospace }
+.brand { display: flex; align-items: center; gap: .6rem; color: var(--green); font: 700 1.15rem var(--serif); letter-spacing: -.025em }
+main { padding: 1.35rem 0 2.5rem }
+footer { border-top: 1px solid var(--rule); padding: 1rem 0 2rem; color: var(--muted); font-size: .88rem; display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap }
+.edition { display: flex; align-items: center; gap: .75rem; font-size: .84rem; font-weight: 700; color: var(--rust); letter-spacing: .12em; margin: 0 0 .65rem }
+.edition span { width: 2rem; height: 1px; background: currentColor }
+h1, h2, h3 { font-family: var(--serif); line-height: 1.23; color: var(--ink); margin: 0 }
+h1 { font-size: clamp(2rem,7.2vw,3.8rem); letter-spacing: -.03em; margin-bottom: .65rem }
+h2 { font-size: 1.36rem; margin: .2rem 0 .45rem; scroll-margin-top: 1.25rem }
+h3 { font-size: 1.08rem; margin: .9rem 0 .35rem }
+p { margin: .5rem 0 }
+.lead { font-size: 1.16rem; max-width: 38em }
+.muted, .note { color: var(--muted); font-size: .88rem }
+code { font: .92em/1.6 ui-monospace,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+a, summary, button { color: var(--green); cursor: pointer; text-underline-offset: .25em }
+button, summary { min-height: 44px; font: inherit }
+:focus-visible { outline: 3px solid #236ab2; outline-offset: 3px }
+.skip { position: absolute; left: 1rem; top: -10rem; padding: .6rem .9rem; background: var(--page); border: 1px solid var(--green); z-index: 10 }
+.skip:focus { top: .75rem }
+
+.progress-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; background: var(--page); border-block: 1px solid var(--rule); padding: .65rem 1rem; margin: 1.1rem 0 1.25rem; font-size: .88rem; color: var(--muted) }
+.progress-bar strong { color: var(--green) }
+.link-btn { background: none; border: 0; text-decoration: underline; font-size: .88rem; font-weight: 500; padding: .35rem .2rem; color: var(--muted) }
+.link-btn:hover { background: none; color: var(--rust) }
+
+.feed { display: flex; flex-direction: column; gap: 1.15rem }
+.card { background: var(--page); border: 1px solid var(--line); border-left: 4px solid var(--rule); padding: 1.05rem 1.2rem }
+.card[data-state="active"] { border-left-color: var(--green) }
+.card[data-state="done"] { border-left-color: var(--rule) }
+.card.card-boundary { border-left-color: var(--rust) }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .25rem }
+.tag { font: 700 .8rem/1.3 ui-monospace, Consolas, monospace; letter-spacing: .06em; color: var(--green) }
+.card-boundary .tag { color: var(--rust) }
+.picked-badge { font-size: .82rem; color: var(--muted); background: var(--paper); border: 1px solid var(--line); padding: .14rem .5rem; border-radius: 3px }
+
+.choices { display: flex; flex-wrap: wrap; gap: .55rem; margin: .8rem 0 .25rem }
+button { font-weight: 650; background: var(--page); border: 1px solid var(--green); border-radius: .25rem; padding: .48rem .85rem }
+button:enabled:hover { background: var(--light); color: var(--ink) }
+button[aria-pressed="true"] { background: var(--green); color: var(--page); border-color: var(--green) }
+button:disabled:not([aria-pressed="true"]) { cursor: default; border-color: var(--line); color: var(--muted); background: var(--paper) }
+
+.reveal-block { margin-top: .95rem; padding-top: .85rem; border-top: 1px dashed var(--line) }
+.slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: .65rem 0 }
+.slot { background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--green); padding: .7rem .85rem }
+.slot.slot-loss { border-top-color: var(--rust) }
+.slot-label { font-size: .8rem; color: var(--muted); font-weight: 600 }
+.slot-value { font: 700 1.12rem/1.35 var(--serif); color: var(--green); margin: .2rem 0 }
+.slot.slot-loss .slot-value { color: var(--rust) }
+.slot-meta { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums }
+
+.why { background: var(--light); border-left: 3px solid var(--green); padding: .6rem .85rem; margin: .65rem 0; font-size: .95rem }
+.why-warn { background: #f8ece8; border-left-color: var(--rust) }
+.premise { font-size: .88rem; color: var(--muted); border-left: 2px solid var(--rule); padding-left: .75rem; margin: .55rem 0 }
+
+.compare-box { background: var(--paper); border: 1px solid var(--rule); padding: .85rem .95rem; margin: .85rem 0 }
+.compare-box .cmp-title { font-weight: 700; color: var(--rust); font-size: .9rem; margin: 0 0 .5rem }
+table { width: 100%; border-collapse: collapse; background: var(--page); font-size: .88rem; font-variant-numeric: tabular-nums; margin: .45rem 0 }
+th, td { padding: .48rem .4rem; border: 1px solid var(--line); text-align: center }
+thead th { background: var(--light); color: var(--ink); font-weight: 700 }
+tbody th { text-align: left; font-weight: 600; color: var(--ink) }
+.ok { color: var(--green); font-weight: 700 }
+.loss { color: var(--rust); font-weight: 700 }
+
+.action-box { margin-top: .85rem; padding-top: .75rem; border-top: 1px solid var(--line) }
+.action-q { font-weight: 700; color: var(--ink); margin: 0 0 .25rem }
+
+details { border-top: 1px solid var(--line); margin-top: .7rem }
+summary { display: list-item; padding: .52rem 0; font-weight: 700 }
+summary:hover { text-decoration: underline }
+.proof { font-size: .92rem; line-height: 1.65 }
+.proof[open] { background: var(--paper); padding: 0 .8rem .7rem }
+.noscript-banner { background: var(--page); border-left: 3px solid var(--rust); padding: .75rem 1rem; margin: 1rem 0 }
+
+@media (max-width: 42rem) {
+  table { table-layout: fixed; font-size: .84rem }
+  th, td { padding: .4rem .22rem }
+}
+@media (max-width: 30rem) {
+  main { padding-top: .85rem }
+  h1 { font-size: 1.7rem }
+  h2 { font-size: 1.18rem }
+  .lead { font-size: 1rem }
+  .card { padding: .85rem .85rem }
+  .slots { grid-template-columns: 1fr }
+}
+@media (max-width: 22rem) {
+  main, .mast, footer { width: calc(100% - 1.5rem) }
+  .choices { flex-direction: column }
+  .choices button { width: 100% }
+  .folio { display: none }
+}
+</style>
+<style>
+.tri-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 .65rem;
+width:min(46rem,100% - 2.25rem);margin:.5rem auto;color:var(--muted);font-size:.9rem}
+.tri-nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--green)}
+.tri-nav [aria-current]{font-weight:700;color:var(--ink)}
+.tri-nav a:focus-visible{outline:3px solid #236ab2;outline-offset:3px}
+@media(max-width:22rem){.tri-nav{width:calc(100% - 1.5rem)}}
+</style></head>
+<body>
+  <a class="skip" href="#main">跳至正文</a><nav class="tri-nav" aria-label="三部曲章節"><a href="../">總入口</a><a href="../ep1/">01 OpenHands</a><a href="../ep2/">02 Cline</a><span aria-current="page">03 Codex</span></nav>
+  <header class="mast">
+    <div class="brand">Agent Harness Anatomy</div>
+    <span>Codex · 實驗 03</span>
+  </header>
+  <main id="main" tabindex="-1">
+    <p class="edition">實驗 03 <span></span> 觀測與截斷</p>
+    <h1>失蹤的錯誤行</h1>
+    <p class="lead">尾端摘要還寫著 <code>1 failed</code>，但關鍵錯誤行不見了。它是被下游正文預算切掉，還是早在收集階段就永久丟失？點選即原地展開兩格證據，前題全程保留供對照。</p>
+    <div id="static-fallback"><div class="noscript-banner">未啟用 JavaScript 時，下方以原生收合顯示全部 9 張垂直卡片。</div>
+<article class="card"><div class="card-head"><span class="tag">00　首猜</span></div><h2>尾巴還寫著 1 failed，把 8 KiB 加到 16 KiB，保證找得回那行嗎？</h2><p>這裡的「那行」嚴格定義為含換行（LF）的完整 71 B <code>IntegrityError</code> 錯誤行；只看到摘要或關鍵字不算。</p><p class="muted">選項：保證能　／　一定找不回　／　還缺線索</p><details><summary>我已思考，展開證據與解釋</summary><div class="why">單看尾端 <code>1 failed</code> 還缺線索——你既不知道行位在哪，也不知道它是在「收集階段」還是「正文呈現階段」被切掉。以下 6 組實測會逐張累積在畫面上供對照。</div></details></article>
+<article class="card"><div class="card-head"><span class="tag">01　第 1 題 · 小日誌 8 KiB</span></div><h2>這次回覆中，含換行（LF）的完整錯誤行還在嗎？</h2><p>原文有 18 KiB，錯誤行從正中央開始。超額時，正文頭尾各留一半。</p><p class="muted">選項：還在　／　不在</p><details><summary>我已思考，展開證據與解釋</summary><div class="slots" role="group" aria-label="8 KiB 兩格證據">
+  <div class="slot">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">收集丟棄：0 B</div>
+  </div>
+  <div class="slot slot-loss">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">缺整行</div>
+    <div class="slot-meta">Warning：有 · 正文保留 8,192 / 18,432 B</div>
+  </div>
+</div><div class="why">正文只保留頭尾各 4 KiB，正中央的錯誤行落在正文缺口裡；但收集階段並未丟失位元組。</div><details class="proof"><summary>核對位元組區間與原文（mid8）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[9216, 9287)</code>｜收集缺口 <code>無</code>。</p>
+<p>副本整行 <code>[9216, 9287)</code>｜正文從副本略去 <code>[4096, 14336)</code>。</p>
+<p>回覆整行 <code>無</code>｜回覆總長 8404 B（標頭含 LF 105 B + 前置 80 B + 正文 8192 B + 標記 27 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details><p><strong>手上有這份收集副本。要找回整行，下一步先做什麼？</strong></p><details><summary>展開行動判準</summary><div class="why"><strong>從副本重切。</strong> 收集副本仍完整保留該行，改取涵蓋錯誤行的區段即可。</div><p class="premise"><strong>保存前提</strong>：僅在「同次收集副本仍保留且可讀取」時成立；若執行環境未保存副本，仍須查原文或重跑。</p></details></details></article>
+<article class="card"><div class="card-head"><span class="tag">02　第 2 題 · 只加到 16 KiB</span></div><h2>這次回覆中，含換行（LF）的完整錯誤行還在嗎？</h2><p>同一份小日誌，只把正文額度從 8 KiB 加倍到 16 KiB。</p><p class="muted">選項：還在　／　不在</p><details><summary>我已思考，展開證據與解釋</summary><div class="slots" role="group" aria-label="16 KiB 兩格證據">
+  <div class="slot">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">收集丟棄：0 B</div>
+  </div>
+  <div class="slot slot-loss">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">缺整行</div>
+    <div class="slot-meta">Warning：有 · 正文保留 16,384 / 18,432 B</div>
+  </div>
+</div><div class="why">雖然加倍，中央仍少了 2 KiB（<code>[8192, 10240)</code>），整行依舊落在這段缺口裡。</div><details class="proof"><summary>核對位元組區間與原文（mid16）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[9216, 9287)</code>｜收集缺口 <code>無</code>。</p>
+<p>副本整行 <code>[9216, 9287)</code>｜正文從副本略去 <code>[8192, 10240)</code>。</p>
+<p>回覆整行 <code>無</code>｜回覆總長 16595 B（標頭含 LF 105 B + 前置 80 B + 正文 16384 B + 標記 26 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details><p><strong>手上有這份收集副本。要找回整行，下一步先做什麼？</strong></p><details><summary>展開行動判準</summary><div class="why"><strong>從副本重切。</strong> 收集副本依然完整，加倍到 16 KiB 仍未跨過中央缺口。</div><p class="premise"><strong>保存前提</strong>：同樣以「同次收集副本仍可存取」為前提。</p></details></details></article>
+<article class="card"><div class="card-head"><span class="tag">03　第 3 題 · 再加到 18 KiB</span></div><h2>這次回覆中，含換行（LF）的完整錯誤行還在嗎？</h2><p>沿用同一份副本，把正文額度從 16 KiB 加到 18 KiB。</p><p class="muted">選項：還在　／　不在</p><details><summary>我已思考，展開證據與解釋</summary><div class="slots" role="group" aria-label="18 KiB 兩格證據">
+  <div class="slot">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">收集丟棄：0 B</div>
+  </div>
+  <div class="slot">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">Warning：無 · 正文保留 18,432 / 18,432 B</div>
+  </div>
+</div><div class="why">正文終於裝得下整份 18 KiB 副本，無截斷缺口，直接讀到完整錯誤行。</div><details class="proof"><summary>核對位元組區間與原文（mid18）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[9216, 9287)</code>｜收集缺口 <code>無</code>。</p>
+<p>副本整行 <code>[9216, 9287)</code>｜正文從副本略去 <code>無</code>。</p>
+<p>回覆整行 <code>[9321, 9392)</code>｜回覆總長 18537 B（標頭含 LF 105 B + 前置 0 B + 正文 18432 B + 標記 0 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details></details></article>
+<article class="card"><div class="card-head"><span class="tag">04　第 4 題 · 回到 8 KiB 只移位置</span></div><h2>這次回覆中，含換行（LF）的完整錯誤行還在嗎？</h2><p>回到第 1 題的 8 KiB 基線。固定請求與政策，只把錯誤堆疊移到原文最後 2 KiB 內。</p><p class="muted">選項：還在　／　不在</p><details><summary>我已思考，展開證據與解釋</summary><div class="slots" role="group" aria-label="移位 8 KiB 兩格證據">
+  <div class="slot">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">收集丟棄：0 B</div>
+  </div>
+  <div class="slot">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">Warning：有 · 正文保留 8,192 / 18,432 B</div>
+  </div>
+</div><div class="why">同樣只留頭尾各 4 KiB，但移位後的錯誤行落在保留的尾段內，不加額度也能完整讀到。</div><details class="proof"><summary>核對位元組區間與原文（late8）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[17016, 17087)</code>｜收集缺口 <code>無</code>。</p>
+<p>副本整行 <code>[17016, 17087)</code>｜正文從副本略去 <code>[4096, 14336)</code>。</p>
+<p>回覆整行 <code>[6988, 7059)</code>｜回覆總長 8404 B（標頭含 LF 105 B + 前置 80 B + 正文 8192 B + 標記 27 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details></details></article>
+<article class="card"><div class="card-head"><span class="tag">05　第 5 題 · 大日誌預設請求</span></div><h2>這次回覆中，含換行（LF）的完整錯誤行還在嗎？</h2><p>另立大日誌基線：原文 1,152 KiB，錯誤行在正中央。收集上限為頭尾共 1 MiB，回覆出現 Warning。</p><p class="muted">選項：還在　／　不在</p><details><summary>我已思考，展開證據與解釋</summary><div class="slots" role="group" aria-label="大檔預設 兩格證據">
+  <div class="slot slot-loss">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">缺整行</div>
+    <div class="slot-meta">收集丟棄：131,072 B</div>
+  </div>
+  <div class="slot slot-loss">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">缺整行</div>
+    <div class="slot-meta">Warning：有 · 正文保留 40,000 / 1,048,606 B</div>
+  </div>
+</div><div class="why">收集階段就已丟棄中央 128 KiB（<code>[524288, 655360)</code>），副本裡只剩省略標記。</div><details class="proof"><summary>核對位元組區間與原文（big_default）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[589824, 589895)</code>｜收集缺口 <code>[524288, 655360)</code>。尾段接點為原文 655360 → 副本 524318，其中插入 30 B 省略提示。</p>
+<p>副本整行 <code>無</code>｜正文從副本略去 <code>[20000, 1028606)</code>。</p>
+<p>回覆整行 <code>無</code>｜回覆總長 40223 B（標頭含 LF 107 B + 前置 87 B + 正文 40000 B + 標記 29 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details><p><strong>手上有這份收集副本。要找回整行，下一步先做什麼？</strong></p><details><summary>展開行動判準</summary><div class="why"><strong>若原文仍在，回頭重取原文；否則僅在可安全重跑時改取新一次觀測。</strong> 收集副本本身已缺行，再怎麼重切副本也找不回。</div><p class="premise"><strong>保存前提</strong>：重取「該次原始證據」需原始日誌仍可讀取（例如已落盤）；若原文已不可取得，只有在命令可安全重跑並縮窄輸出時才能取得「新一次觀測」（不等於復原原執行紀錄）。兩者皆不成立時才判不可恢復（見第 7 題）。</p></details></details></article>
+<article class="card"><div class="card-head"><span class="tag">06　第 6 題 · 大日誌加大請求（Warning 消失）</span></div><h2>這次回覆中，含換行（LF）的完整錯誤行還在嗎？</h2><p>同一份 1,152 KiB 大日誌，只把正文額度大幅調高，讓正文足以裝下整份收集副本——Warning 消失了。</p><p class="muted">選項：還在　／　不在</p><details><summary>我已思考，展開證據與解釋</summary><div class="slots" role="group" aria-label="大檔加額 兩格證據">
+  <div class="slot slot-loss">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">缺整行</div>
+    <div class="slot-meta">收集丟棄：131,072 B</div>
+  </div>
+  <div class="slot slot-loss">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">缺整行</div>
+    <div class="slot-meta">Warning：無 · 正文保留 1,048,606 / 1,048,606 B</div>
+  </div>
+</div><div class="why">Warning 消失只證明「正文裝得下副本」，完全不代表「副本包含完整原文」。</div><div class="compare-box" aria-label="第 5 題與第 6 題並排對照">
+  <p class="cmp-title">第 5 題 vs 第 6 題同屏並排：回覆裝得下全部副本，副本卻早已不完整</p>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">大檔對照（同一 1,152 KiB 原文）</th>
+        <th scope="col">截斷 Warning</th>
+        <th scope="col">收集副本</th>
+        <th scope="col">最終回覆</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">第 5 題 · 大檔預設（<code>big_default</code>）</th>
+        <td class="loss">有</td>
+        <td class="loss">缺整行</td>
+        <td class="loss">缺整行</td>
+      </tr>
+      <tr>
+        <th scope="row">第 6 題 · 大檔加額（<code>big_wide</code>）</th>
+        <td class="ok">消失（無）</td>
+        <td class="loss">缺整行</td>
+        <td class="loss">缺整行</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="muted"><code>big_wide</code> 的正文預算已容納整份 1 MiB 副本，因此 Warning 消失；但收集階段早丟棄中央 131,072 B，兩格依然都缺那行。</p>
+</div><details class="proof"><summary>核對位元組區間與原文（big_wide）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[589824, 589895)</code>｜收集缺口 <code>[524288, 655360)</code>。尾段接點為原文 655360 → 副本 524318，其中插入 30 B 省略提示。</p>
+<p>副本整行 <code>無</code>｜正文從副本略去 <code>無</code>。</p>
+<p>回覆整行 <code>無</code>｜回覆總長 1048713 B（標頭含 LF 107 B + 前置 0 B + 正文 1048606 B + 標記 0 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details><p><strong>手上有這份收集副本。要找回整行，下一步先做什麼？</strong></p><details><summary>展開行動判準</summary><div class="why"><strong>仍須回頭重取原文（或於可安全重跑時取得新一次縮窄觀測）。</strong> 沒有 Warning 是最容易誤判的假安全訊號。</div><p class="premise"><strong>保存前提</strong>：僅當「原文已不可取得（未落盤／已輪替／PTY 關閉）且命令無法安全重現」時，才判為不可恢復——請接續看下一題邊界情境。</p></details></details></article>
+<article class="card card-boundary"><div class="card-head"><span class="tag">07　第 7 題 · 邊界反例（原文已失效／不可重取）</span></div><h2>若收集副本已缺行，且該次輸出是未落盤的即時串流／已關閉的臨時 PTY、命令又具副作用無法安全重跑——還能靠「重取」救回那行嗎？</h2><p>前提：原文超過 1 MiB，收集階段已丟棄中央 128 KiB；沒有磁碟日誌檔、沒有外部側錄，且重跑會改動外部狀態。</p><p class="muted">選項：改從副本重切　／　回頭重取原文　／　皆不可恢復，需補源頭落盤或隔離重現</p><details><summary>我已思考，展開證據與解釋</summary><div class="slots" role="group" aria-label="原文失效邊界兩格">
+  <div class="slot slot-loss">
+    <div class="slot-label">格 1 · 收集副本</div>
+    <div class="slot-value">缺整行（不可逆丟失）</div>
+    <div class="slot-meta">中央位元組於收集階段已被捨棄</div>
+  </div>
+  <div class="slot slot-loss">
+    <div class="slot-label">原始來源（Source）</div>
+    <div class="slot-value">已失效／不可安全重跑</div>
+    <div class="slot-meta">無磁碟檔 · PTY 已關閉</div>
+  </div>
+</div>
+<div class="why why-warn"><strong>皆不可從本次紀錄恢復——禁止把「重取」當作無條件標準答案。</strong> 只有當「原文仍可取得」才能重取該次原始證據，或當「命令可安全重跑」時改取新一次觀測（須與原執行紀錄分開標記）；當原文已不可取得<strong>且</strong>無法安全重現，工程上只能把該次根因標記為「遺失（未觀測）」，並從源頭改善觀測策略（先落盤再摘要、縮窄輸出，或於隔離環境重現）。</div>
+<p class="premise"><strong>證據邊界</strong>：本題為對前 6 組離線實測之適用前提限定，用來防止將「重取」外推為永遠可行的救援手段。</p></details></article>
+<article class="card"><div class="card-head"><span class="tag">08　第 8 題 · 遷移自檢（陌生日誌）</span></div><h2>另一份建置日誌只剩一張截圖，最後寫著 2 failed。你會先做什麼？什麼證據會讓你改選重切、重取，或判定不可恢復？</h2><p>先在心裡說出理由與三種條件邊界，再展開參考判準核對。</p><details><summary>我已思考，展開證據與解釋</summary><div class="why"><strong>先補證據。</strong> 尾端 <code>2 failed</code> 截圖只能證明有失敗，無法定位是哪一層丟失整行。拿到證據後按三條分支決策：
+<ol>
+  <li><strong>副本還在且含整行</strong> → 從同次副本<strong>重切</strong>（前提：副本可存取）。</li>
+  <li><strong>副本已缺行，但原文仍可取得</strong> → 回頭<strong>重取該次原文</strong>；若原文不在但命令可安全重跑，改取<strong>新一次縮窄觀測</strong>（並註明非原執行紀錄）。</li>
+  <li><strong>副本已缺行，且原文已不可取得、又無法安全重現</strong> → 標記<strong>不可恢復（未觀測）</strong>，改補源頭落盤或隔離重現方案。</li>
+</ol></div>
+<details><summary>選讀反例 · 少一個 token（<code>minus1token</code>）</summary>
+  <p>回到 18 KiB 小日誌，僅把請求從 4,608 降為 4,607 tokens。以下是回覆切點附近文字（␊ 代表 LF）：</p>
+  <p><code>…1 tokens truncated…tegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p>
+  <p>結果：關鍵名稱 <code>orders_pkey</code> 與行尾 LF 仍在，但缺口 <code>[9214, 9218)</code> 吃掉錯誤行開頭的 <code>In</code>——<strong>名字可讀不等於含 LF 整行完整</strong>。</p>
+  <div class="slots" role="group" aria-label="少一個 token 兩格證據">
+  <div class="slot">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">收集丟棄：0 B</div>
+  </div>
+  <div class="slot slot-loss">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">缺整行</div>
+    <div class="slot-meta">Warning：有 · 正文保留 18,428 / 18,432 B</div>
+  </div>
+</div>
+  <details class="proof"><summary>核對位元組區間與原文（minus1token）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[9216, 9287)</code>｜收集缺口 <code>無</code>。</p>
+<p>副本整行 <code>[9216, 9287)</code>｜正文從副本略去 <code>[9214, 9218)</code>。</p>
+<p>回覆整行 <code>無</code>｜回覆總長 18637 B（標頭含 LF 105 B + 前置 80 B + 正文 18428 B + 標記 24 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details>
+</details>
+<details><summary>延伸核對 · 大日誌只移位置（<code>big_late</code>）</summary>
+  <p>僅與第 6 題 <code>big_wide</code> 比較：相同 1 MiB 保留上限與 128 KiB 收集缺口（丟棄 131,072 B），改換把錯誤堆疊放在尾段的輸入，整行就會落在保留下來的尾段。注意：不同輸入不可用來復原前一份失蹤的日誌。</p>
+  <div class="slots" role="group" aria-label="大檔移位 兩格證據">
+  <div class="slot">
+    <div class="slot-label">格 1 · 收集副本（Captured）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">收集丟棄：131,072 B</div>
+  </div>
+  <div class="slot">
+    <div class="slot-label">格 2 · 最終回覆（InputText）</div>
+    <div class="slot-value">有整行</div>
+    <div class="slot-meta">Warning：無 · 正文保留 1,048,606 / 1,048,606 B</div>
+  </div>
+</div>
+  <details class="proof"><summary>核對位元組區間與原文（big_late）</summary>
+<p>各份獨立從 0 起算、右界不含，單位為 B。</p>
+<p>原文整行 <code>[1179548, 1179619)</code>｜收集缺口 <code>[524288, 655360)</code>。尾段接點為原文 655360 → 副本 524318，其中插入 30 B 省略提示。</p>
+<p>副本整行 <code>[1048506, 1048577)</code>｜正文從副本略去 <code>無</code>。</p>
+<p>回覆整行 <code>[1048613, 1048684)</code>｜回覆總長 1048713 B（標頭含 LF 107 B + 前置 0 B + 正文 1048606 B + 標記 0 B）。</p>
+<p>原文完整錯誤行（␊ 表示 LF）：<code>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊</code></p></details>
+</details></details></article></div>
+    <div id="app" hidden>
+      <div class="progress-bar">
+        <span id="progress-status" role="status" aria-live="polite" aria-atomic="true"></span>
+        <button type="button" id="reset" class="link-btn">全部重來</button>
+      </div>
+      <div id="feed" class="feed" aria-label="垂直累積案例卡片流"></div>
+    </div>
+  </main>
+  <footer>
+    <span>離線合成日誌與原生 Rust 元件重放 · 未驗證真實終端 PTY 或線上模型收件</span>
+    <span class="folio">02bf7236a9 · Ep3</span>
+  </footer>
+  <script id="cards" type="application/json">{"items": [{"id": "open", "kind": "predict", "title": "首猜", "question": "尾巴還寫著 1 failed，把 8 KiB 加到 16 KiB，保證找得回那行嗎？", "context": "這裡的「那行」嚴格定義為含換行（LF）的完整 71 B \u003ccode>IntegrityError\u003c/code> 錯誤行；只看到摘要或關鍵字不算。", "options": ["保證能", "一定找不回", "還缺線索"], "evidence": "\u003cdiv class=\"why\">單看尾端 \u003ccode>1 failed\u003c/code> 還缺線索——你既不知道行位在哪，也不知道它是在「收集階段」還是「正文呈現階段」被切掉。以下 6 組實測會逐張累積在畫面上供對照。\u003c/div>"}, {"id": "mid8", "kind": "predict", "title": "第 1 題 · 小日誌 8 KiB", "question": "這次回覆中，含換行（LF）的完整錯誤行還在嗎？", "context": "原文有 18 KiB，錯誤行從正中央開始。超額時，正文頭尾各留一半。", "options": ["還在", "不在"], "evidence": "\u003cdiv class=\"slots\" role=\"group\" aria-label=\"8 KiB 兩格證據\">\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：0 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：有 · 正文保留 8,192 / 18,432 B\u003c/div>\n  \u003c/div>\n\u003c/div>\u003cdiv class=\"why\">正文只保留頭尾各 4 KiB，正中央的錯誤行落在正文缺口裡；但收集階段並未丟失位元組。\u003c/div>\u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（mid8）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[9216, 9287)\u003c/code>｜收集缺口 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>副本整行 \u003ccode>[9216, 9287)\u003c/code>｜正文從副本略去 \u003ccode>[4096, 14336)\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>無\u003c/code>｜回覆總長 8404 B（標頭含 LF 105 B + 前置 80 B + 正文 8192 B + 標記 27 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>", "action": "手上有這份收集副本。要找回整行，下一步先做什麼？", "choices": ["從副本重切", "回頭重取原文", "先補證據"], "remedy": "\u003cstrong>從副本重切。\u003c/strong> 收集副本仍完整保留該行，改取涵蓋錯誤行的區段即可。", "premise": "僅在「同次收集副本仍保留且可讀取」時成立；若執行環境未保存副本，仍須查原文或重跑。"}, {"id": "mid16", "kind": "predict", "title": "第 2 題 · 只加到 16 KiB", "question": "這次回覆中，含換行（LF）的完整錯誤行還在嗎？", "context": "同一份小日誌，只把正文額度從 8 KiB 加倍到 16 KiB。", "options": ["還在", "不在"], "evidence": "\u003cdiv class=\"slots\" role=\"group\" aria-label=\"16 KiB 兩格證據\">\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：0 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：有 · 正文保留 16,384 / 18,432 B\u003c/div>\n  \u003c/div>\n\u003c/div>\u003cdiv class=\"why\">雖然加倍，中央仍少了 2 KiB（\u003ccode>[8192, 10240)\u003c/code>），整行依舊落在這段缺口裡。\u003c/div>\u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（mid16）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[9216, 9287)\u003c/code>｜收集缺口 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>副本整行 \u003ccode>[9216, 9287)\u003c/code>｜正文從副本略去 \u003ccode>[8192, 10240)\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>無\u003c/code>｜回覆總長 16595 B（標頭含 LF 105 B + 前置 80 B + 正文 16384 B + 標記 26 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>", "action": "手上有這份收集副本。要找回整行，下一步先做什麼？", "choices": ["從副本重切", "回頭重取原文", "先補證據"], "remedy": "\u003cstrong>從副本重切。\u003c/strong> 收集副本依然完整，加倍到 16 KiB 仍未跨過中央缺口。", "premise": "同樣以「同次收集副本仍可存取」為前提。"}, {"id": "mid18", "kind": "predict", "title": "第 3 題 · 再加到 18 KiB", "question": "這次回覆中，含換行（LF）的完整錯誤行還在嗎？", "context": "沿用同一份副本，把正文額度從 16 KiB 加到 18 KiB。", "options": ["還在", "不在"], "evidence": "\u003cdiv class=\"slots\" role=\"group\" aria-label=\"18 KiB 兩格證據\">\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：0 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：無 · 正文保留 18,432 / 18,432 B\u003c/div>\n  \u003c/div>\n\u003c/div>\u003cdiv class=\"why\">正文終於裝得下整份 18 KiB 副本，無截斷缺口，直接讀到完整錯誤行。\u003c/div>\u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（mid18）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[9216, 9287)\u003c/code>｜收集缺口 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>副本整行 \u003ccode>[9216, 9287)\u003c/code>｜正文從副本略去 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>[9321, 9392)\u003c/code>｜回覆總長 18537 B（標頭含 LF 105 B + 前置 0 B + 正文 18432 B + 標記 0 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>"}, {"id": "late8", "kind": "predict", "title": "第 4 題 · 回到 8 KiB 只移位置", "question": "這次回覆中，含換行（LF）的完整錯誤行還在嗎？", "context": "回到第 1 題的 8 KiB 基線。固定請求與政策，只把錯誤堆疊移到原文最後 2 KiB 內。", "options": ["還在", "不在"], "evidence": "\u003cdiv class=\"slots\" role=\"group\" aria-label=\"移位 8 KiB 兩格證據\">\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：0 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：有 · 正文保留 8,192 / 18,432 B\u003c/div>\n  \u003c/div>\n\u003c/div>\u003cdiv class=\"why\">同樣只留頭尾各 4 KiB，但移位後的錯誤行落在保留的尾段內，不加額度也能完整讀到。\u003c/div>\u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（late8）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[17016, 17087)\u003c/code>｜收集缺口 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>副本整行 \u003ccode>[17016, 17087)\u003c/code>｜正文從副本略去 \u003ccode>[4096, 14336)\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>[6988, 7059)\u003c/code>｜回覆總長 8404 B（標頭含 LF 105 B + 前置 80 B + 正文 8192 B + 標記 27 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>"}, {"id": "big_default", "kind": "predict", "title": "第 5 題 · 大日誌預設請求", "question": "這次回覆中，含換行（LF）的完整錯誤行還在嗎？", "context": "另立大日誌基線：原文 1,152 KiB，錯誤行在正中央。收集上限為頭尾共 1 MiB，回覆出現 Warning。", "options": ["還在", "不在"], "evidence": "\u003cdiv class=\"slots\" role=\"group\" aria-label=\"大檔預設 兩格證據\">\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：131,072 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：有 · 正文保留 40,000 / 1,048,606 B\u003c/div>\n  \u003c/div>\n\u003c/div>\u003cdiv class=\"why\">收集階段就已丟棄中央 128 KiB（\u003ccode>[524288, 655360)\u003c/code>），副本裡只剩省略標記。\u003c/div>\u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（big_default）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[589824, 589895)\u003c/code>｜收集缺口 \u003ccode>[524288, 655360)\u003c/code>。尾段接點為原文 655360 → 副本 524318，其中插入 30 B 省略提示。\u003c/p>\n\u003cp>副本整行 \u003ccode>無\u003c/code>｜正文從副本略去 \u003ccode>[20000, 1028606)\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>無\u003c/code>｜回覆總長 40223 B（標頭含 LF 107 B + 前置 87 B + 正文 40000 B + 標記 29 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>", "action": "手上有這份收集副本。要找回整行，下一步先做什麼？", "choices": ["從副本重切", "回頭重取原文", "先補證據"], "remedy": "\u003cstrong>若原文仍在，回頭重取原文；否則僅在可安全重跑時改取新一次觀測。\u003c/strong> 收集副本本身已缺行，再怎麼重切副本也找不回。", "premise": "重取「該次原始證據」需原始日誌仍可讀取（例如已落盤）；若原文已不可取得，只有在命令可安全重跑並縮窄輸出時才能取得「新一次觀測」（不等於復原原執行紀錄）。兩者皆不成立時才判不可恢復（見第 7 題）。"}, {"id": "big_wide", "kind": "predict", "title": "第 6 題 · 大日誌加大請求（Warning 消失）", "question": "這次回覆中，含換行（LF）的完整錯誤行還在嗎？", "context": "同一份 1,152 KiB 大日誌，只把正文額度大幅調高，讓正文足以裝下整份收集副本——Warning 消失了。", "options": ["還在", "不在"], "evidence": "\u003cdiv class=\"slots\" role=\"group\" aria-label=\"大檔加額 兩格證據\">\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：131,072 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：無 · 正文保留 1,048,606 / 1,048,606 B\u003c/div>\n  \u003c/div>\n\u003c/div>\u003cdiv class=\"why\">Warning 消失只證明「正文裝得下副本」，完全不代表「副本包含完整原文」。\u003c/div>\u003cdiv class=\"compare-box\" aria-label=\"第 5 題與第 6 題並排對照\">\n  \u003cp class=\"cmp-title\">第 5 題 vs 第 6 題同屏並排：回覆裝得下全部副本，副本卻早已不完整\u003c/p>\n  \u003ctable>\n    \u003cthead>\n      \u003ctr>\n        \u003cth scope=\"col\">大檔對照（同一 1,152 KiB 原文）\u003c/th>\n        \u003cth scope=\"col\">截斷 Warning\u003c/th>\n        \u003cth scope=\"col\">收集副本\u003c/th>\n        \u003cth scope=\"col\">最終回覆\u003c/th>\n      \u003c/tr>\n    \u003c/thead>\n    \u003ctbody>\n      \u003ctr>\n        \u003cth scope=\"row\">第 5 題 · 大檔預設（\u003ccode>big_default\u003c/code>）\u003c/th>\n        \u003ctd class=\"loss\">有\u003c/td>\n        \u003ctd class=\"loss\">缺整行\u003c/td>\n        \u003ctd class=\"loss\">缺整行\u003c/td>\n      \u003c/tr>\n      \u003ctr>\n        \u003cth scope=\"row\">第 6 題 · 大檔加額（\u003ccode>big_wide\u003c/code>）\u003c/th>\n        \u003ctd class=\"ok\">消失（無）\u003c/td>\n        \u003ctd class=\"loss\">缺整行\u003c/td>\n        \u003ctd class=\"loss\">缺整行\u003c/td>\n      \u003c/tr>\n    \u003c/tbody>\n  \u003c/table>\n  \u003cp class=\"muted\">\u003ccode>big_wide\u003c/code> 的正文預算已容納整份 1 MiB 副本，因此 Warning 消失；但收集階段早丟棄中央 131,072 B，兩格依然都缺那行。\u003c/p>\n\u003c/div>\u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（big_wide）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[589824, 589895)\u003c/code>｜收集缺口 \u003ccode>[524288, 655360)\u003c/code>。尾段接點為原文 655360 → 副本 524318，其中插入 30 B 省略提示。\u003c/p>\n\u003cp>副本整行 \u003ccode>無\u003c/code>｜正文從副本略去 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>無\u003c/code>｜回覆總長 1048713 B（標頭含 LF 107 B + 前置 0 B + 正文 1048606 B + 標記 0 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>", "action": "手上有這份收集副本。要找回整行，下一步先做什麼？", "choices": ["從副本重切", "回頭重取原文", "先補證據"], "remedy": "\u003cstrong>仍須回頭重取原文（或於可安全重跑時取得新一次縮窄觀測）。\u003c/strong> 沒有 Warning 是最容易誤判的假安全訊號。", "premise": "僅當「原文已不可取得（未落盤／已輪替／PTY 關閉）且命令無法安全重現」時，才判為不可恢復——請接續看下一題邊界情境。"}, {"id": "ephemeral_source", "kind": "predict", "boundary": true, "title": "第 7 題 · 邊界反例（原文已失效／不可重取）", "question": "若收集副本已缺行，且該次輸出是未落盤的即時串流／已關閉的臨時 PTY、命令又具副作用無法安全重跑——還能靠「重取」救回那行嗎？", "context": "前提：原文超過 1 MiB，收集階段已丟棄中央 128 KiB；沒有磁碟日誌檔、沒有外部側錄，且重跑會改動外部狀態。", "options": ["改從副本重切", "回頭重取原文", "皆不可恢復，需補源頭落盤或隔離重現"], "evidence": "\u003cdiv class=\"slots\" role=\"group\" aria-label=\"原文失效邊界兩格\">\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行（不可逆丟失）\u003c/div>\n    \u003cdiv class=\"slot-meta\">中央位元組於收集階段已被捨棄\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">原始來源（Source）\u003c/div>\n    \u003cdiv class=\"slot-value\">已失效／不可安全重跑\u003c/div>\n    \u003cdiv class=\"slot-meta\">無磁碟檔 · PTY 已關閉\u003c/div>\n  \u003c/div>\n\u003c/div>\n\u003cdiv class=\"why why-warn\">\u003cstrong>皆不可從本次紀錄恢復——禁止把「重取」當作無條件標準答案。\u003c/strong> 只有當「原文仍可取得」才能重取該次原始證據，或當「命令可安全重跑」時改取新一次觀測（須與原執行紀錄分開標記）；當原文已不可取得\u003cstrong>且\u003c/strong>無法安全重現，工程上只能把該次根因標記為「遺失（未觀測）」，並從源頭改善觀測策略（先落盤再摘要、縮窄輸出，或於隔離環境重現）。\u003c/div>\n\u003cp class=\"premise\">\u003cstrong>證據邊界\u003c/strong>：本題為對前 6 組離線實測之適用前提限定，用來防止將「重取」外推為永遠可行的救援手段。\u003c/p>"}, {"id": "close", "kind": "close", "title": "第 8 題 · 遷移自檢（陌生日誌）", "question": "另一份建置日誌只剩一張截圖，最後寫著 2 failed。你會先做什麼？什麼證據會讓你改選重切、重取，或判定不可恢復？", "context": "先在心裡說出理由與三種條件邊界，再展開參考判準核對。", "evidence": "\u003cdiv class=\"why\">\u003cstrong>先補證據。\u003c/strong> 尾端 \u003ccode>2 failed\u003c/code> 截圖只能證明有失敗，無法定位是哪一層丟失整行。拿到證據後按三條分支決策：\n\u003col>\n  \u003cli>\u003cstrong>副本還在且含整行\u003c/strong> → 從同次副本\u003cstrong>重切\u003c/strong>（前提：副本可存取）。\u003c/li>\n  \u003cli>\u003cstrong>副本已缺行，但原文仍可取得\u003c/strong> → 回頭\u003cstrong>重取該次原文\u003c/strong>；若原文不在但命令可安全重跑，改取\u003cstrong>新一次縮窄觀測\u003c/strong>（並註明非原執行紀錄）。\u003c/li>\n  \u003cli>\u003cstrong>副本已缺行，且原文已不可取得、又無法安全重現\u003c/strong> → 標記\u003cstrong>不可恢復（未觀測）\u003c/strong>，改補源頭落盤或隔離重現方案。\u003c/li>\n\u003c/ol>\u003c/div>\n\u003cdetails id=\"bonus\">\u003csummary>選讀反例 · 少一個 token（\u003ccode>minus1token\u003c/code>）\u003c/summary>\n  \u003cp>回到 18 KiB 小日誌，僅把請求從 4,608 降為 4,607 tokens。以下是回覆切點附近文字（␊ 代表 LF）：\u003c/p>\n  \u003cp>\u003ccode>…1 tokens truncated…tegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\n  \u003cp>結果：關鍵名稱 \u003ccode>orders_pkey\u003c/code> 與行尾 LF 仍在，但缺口 \u003ccode>[9214, 9218)\u003c/code> 吃掉錯誤行開頭的 \u003ccode>In\u003c/code>——\u003cstrong>名字可讀不等於含 LF 整行完整\u003c/strong>。\u003c/p>\n  \u003cdiv class=\"slots\" role=\"group\" aria-label=\"少一個 token 兩格證據\">\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：0 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot slot-loss\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">缺整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：有 · 正文保留 18,428 / 18,432 B\u003c/div>\n  \u003c/div>\n\u003c/div>\n  \u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（minus1token）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[9216, 9287)\u003c/code>｜收集缺口 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>副本整行 \u003ccode>[9216, 9287)\u003c/code>｜正文從副本略去 \u003ccode>[9214, 9218)\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>無\u003c/code>｜回覆總長 18637 B（標頭含 LF 105 B + 前置 80 B + 正文 18428 B + 標記 24 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>\n\u003c/details>\n\u003cdetails>\u003csummary>延伸核對 · 大日誌只移位置（\u003ccode>big_late\u003c/code>）\u003c/summary>\n  \u003cp>僅與第 6 題 \u003ccode>big_wide\u003c/code> 比較：相同 1 MiB 保留上限與 128 KiB 收集缺口（丟棄 131,072 B），改換把錯誤堆疊放在尾段的輸入，整行就會落在保留下來的尾段。注意：不同輸入不可用來復原前一份失蹤的日誌。\u003c/p>\n  \u003cdiv class=\"slots\" role=\"group\" aria-label=\"大檔移位 兩格證據\">\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 1 · 收集副本（Captured）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">收集丟棄：131,072 B\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"slot\">\n    \u003cdiv class=\"slot-label\">格 2 · 最終回覆（InputText）\u003c/div>\n    \u003cdiv class=\"slot-value\">有整行\u003c/div>\n    \u003cdiv class=\"slot-meta\">Warning：無 · 正文保留 1,048,606 / 1,048,606 B\u003c/div>\n  \u003c/div>\n\u003c/div>\n  \u003cdetails class=\"proof\">\u003csummary>核對位元組區間與原文（big_late）\u003c/summary>\n\u003cp>各份獨立從 0 起算、右界不含，單位為 B。\u003c/p>\n\u003cp>原文整行 \u003ccode>[1179548, 1179619)\u003c/code>｜收集缺口 \u003ccode>[524288, 655360)\u003c/code>。尾段接點為原文 655360 → 副本 524318，其中插入 30 B 省略提示。\u003c/p>\n\u003cp>副本整行 \u003ccode>[1048506, 1048577)\u003c/code>｜正文從副本略去 \u003ccode>無\u003c/code>。\u003c/p>\n\u003cp>回覆整行 \u003ccode>[1048613, 1048684)\u003c/code>｜回覆總長 1048713 B（標頭含 LF 107 B + 前置 0 B + 正文 1048606 B + 標記 0 B）。\u003c/p>\n\u003cp>原文完整錯誤行（␊ 表示 LF）：\u003ccode>IntegrityError: duplicate key violates unique constraint &quot;orders_pkey&quot;␊\u003c/code>\u003c/p>\u003c/details>\n\u003c/details>"}]}</script>
+  <script>"use strict";
+// Progressive accumulating vertical card feed for Episode 3 (Codex Head/Tail Buffer).
+// Never replaces <main>: each card unlocks and reveals in-place so previous cards remain above for cross-case comparison.
+(function () {
+  const dataEl = document.getElementById("cards");
+  const feedEl = document.getElementById("feed");
+  const statusEl = document.getElementById("progress-status");
+  const resetBtn = document.getElementById("reset");
+  const fallbackEl = document.getElementById("static-fallback");
+  const appEl = document.getElementById("app");
+  if (!dataEl || !feedEl || !appEl) return;
+
+  const payload = JSON.parse(dataEl.textContent || "{}");
+  const items = payload.items || [];
+  const state = {
+    unlockedCount: 1,
+    answers: {} // id -> { predict?: string, action?: string, revealed?: boolean }
+  };
+
+  function esc(s) {
+    return String(s)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function updateProgress() {
+    const done = items.filter(it => {
+      const a = state.answers[it.id] || {};
+      if (it.kind === "close") return Boolean(a.revealed);
+      if (it.action) return Boolean(a.predict && a.action);
+      return Boolean(a.predict);
+    }).length;
+    if (statusEl) {
+      statusEl.innerHTML = `進度：<strong>${done} / ${items.length}</strong> 題（已展開卡片均保留於上方，隨時可捲回對照）`;
+    }
+  }
+
+  function renderCardContent(it, index) {
+    const a = state.answers[it.id] || {};
+    const num = String(index).padStart(2, "0");
+    const isComplete = it.kind === "close"
+      ? Boolean(a.revealed)
+      : (it.action ? Boolean(a.predict && a.action) : Boolean(a.predict));
+    const badge = a.predict
+      ? `<span class="picked-badge">你的選擇：${esc(a.predict)}${a.action ? " · 行動：" + esc(a.action) : ""}</span>`
+      : (a.revealed ? `<span class="picked-badge">已展開參考解釋</span>` : "");
+
+    let html = `<div class="card-head"><span class="tag">${num}　${esc(it.title)}</span>${badge}</div>`;
+    html += `<h2>${esc(it.question)}</h2>`;
+    if (it.context) html += `<p>${it.context}</p>`;
+
+    if (it.kind === "close") {
+      if (!a.revealed) {
+        html += `<div class="choices"><button type="button" data-card="${esc(it.id)}" data-role="reveal-close">我已想好理由，展開參考解釋</button></div>`;
+      } else {
+        html += `<div class="reveal-block" tabindex="-1">${it.evidence}</div>`;
+      }
+      return { html, isComplete };
+    }
+
+    // Direct one-click choice buttons (zero submit button friction)
+    html += `<div class="choices" role="group" aria-label="${esc(it.title)} 選項">`;
+    for (const opt of it.options) {
+      const pressed = a.predict === opt;
+      const dis = a.predict ? " disabled" : "";
+      html += `<button type="button" data-card="${esc(it.id)}" data-role="predict" data-choice="${esc(opt)}" aria-pressed="${pressed}"${dis}>${esc(opt)}</button>`;
+    }
+    html += `</div>`;
+
+    if (a.predict) {
+      html += `<div class="reveal-block" tabindex="-1">${it.evidence}`;
+      if (it.action) {
+        html += `<div class="action-box"><p class="action-q">${esc(it.action)}</p>`;
+        html += `<div class="choices" role="group" aria-label="${esc(it.title)} 下一步行動">`;
+        for (const act of it.choices) {
+          const pressed = a.action === act;
+          const dis = a.action ? " disabled" : "";
+          html += `<button type="button" data-card="${esc(it.id)}" data-role="action" data-choice="${esc(act)}" aria-pressed="${pressed}"${dis}>${esc(act)}</button>`;
+        }
+        html += `</div><div class="action-result" tabindex="-1"${a.action ? "" : " hidden"}>`;
+        if (a.action) {
+          html += `<div class="why">${it.remedy}</div>`;
+          if (it.premise) html += `<p class="premise"><strong>保存前提</strong>：${it.premise}</p>`;
+        }
+        html += `</div></div>`;
+      }
+      html += `</div>`;
+    }
+
+    return { html, isComplete };
+  }
+
+  function ensureCard(index, forceUpdate) {
+    const it = items[index];
+    let el = document.getElementById("card-" + it.id);
+    const created = !el;
+    if (created) {
+      el = document.createElement("article");
+      el.id = "card-" + it.id;
+      el.className = "card" + (it.boundary ? " card-boundary" : "");
+      feedEl.appendChild(el);
+    }
+    if (created || forceUpdate) {
+      const { html, isComplete } = renderCardContent(it, index);
+      el.dataset.state = isComplete ? "done" : "active";
+      el.innerHTML = html;
+    }
+    return el;
+  }
+
+  function syncFeed(changedCardId) {
+    for (let i = 0; i < state.unlockedCount && i < items.length; i++) {
+      const it = items[i];
+      ensureCard(i, it.id === changedCardId);
+    }
+    updateProgress();
+    if (changedCardId) {
+      const card = document.getElementById("card-" + changedCardId);
+      const target = card && (card.querySelector(".reveal-block") || card.querySelector("h2"));
+      if (target) target.focus({ preventScroll: false });
+    }
+  }
+
+  function patchActionInPlace(cardEl, it, chosenAct) {
+    // Update ONLY the action zone & picked badge so any open <details> in .reveal-block stays untouched.
+    const actionBtns = cardEl.querySelectorAll('button[data-role="action"]');
+    for (const b of actionBtns) {
+      const picked = b.dataset.choice === chosenAct;
+      b.setAttribute("aria-pressed", String(picked));
+      b.disabled = true;
+    }
+    const badge = cardEl.querySelector(".picked-badge");
+    const entry = state.answers[it.id] || {};
+    if (badge && entry.predict) {
+      badge.textContent = "你的選擇：" + entry.predict + " · 行動：" + chosenAct;
+    }
+    const resultBox = cardEl.querySelector(".action-result");
+    if (resultBox) {
+      resultBox.innerHTML = `<div class="why">${it.remedy}</div>` +
+        (it.premise ? `<p class="premise"><strong>保存前提</strong>：${it.premise}</p>` : "");
+      resultBox.hidden = false;
+    }
+    cardEl.dataset.state = "done";
+    // Mount any newly unlocked card below without touching existing cards.
+    for (let i = 0; i < state.unlockedCount && i < items.length; i++) {
+      ensureCard(i, false);
+    }
+    updateProgress();
+    if (resultBox) resultBox.focus({ preventScroll: false });
+  }
+
+  function maybeUnlockNext(index) {
+    const it = items[index];
+    const a = state.answers[it.id] || {};
+    const ready = it.kind === "close"
+      ? Boolean(a.revealed)
+      : (it.action ? Boolean(a.predict && a.action) : Boolean(a.predict));
+    if (ready && state.unlockedCount === index + 1 && state.unlockedCount < items.length) {
+      state.unlockedCount++;
+    }
+  }
+
+  feedEl.addEventListener("click", e => {
+    const btn = e.target.closest("button[data-card]");
+    if (!btn) return;
+    const id = btn.dataset.card;
+    const role = btn.dataset.role;
+    const idx = items.findIndex(x => x.id === id);
+    if (idx < 0 || idx >= state.unlockedCount) return;
+
+    const entry = (state.answers[id] = state.answers[id] || {});
+    if (role === "predict") {
+      if (entry.predict) return;
+      entry.predict = btn.dataset.choice;
+      maybeUnlockNext(idx);
+      syncFeed(id);
+    } else if (role === "action") {
+      if (!entry.predict || entry.action) return;
+      entry.action = btn.dataset.choice;
+      maybeUnlockNext(idx);
+      const cardEl = document.getElementById("card-" + id);
+      if (cardEl) patchActionInPlace(cardEl, items[idx], entry.action);
+    } else if (role === "reveal-close") {
+      if (entry.revealed) return;
+      entry.revealed = true;
+      maybeUnlockNext(idx);
+      syncFeed(id);
+    }
+  });
+
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      state.unlockedCount = 1;
+      state.answers = {};
+      feedEl.innerHTML = "";
+      syncFeed(null);
+      const firstBtn = feedEl.querySelector("button");
+      if (firstBtn) firstBtn.focus();
+    });
+  }
+
+  if (fallbackEl) fallbackEl.hidden = true;
+  appEl.hidden = false;
+  syncFeed(null);
+})();
+</script>
+<nav class="tri-nav" aria-label="章末導覽"><a href="../ep2/">← 02 Cline</a><span aria-hidden="true">｜</span><a href="../">返回總入口</a></nav></body>
+</html>

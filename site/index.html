@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<meta http-equiv="Content-Security-Policy"
+ content="default-src 'none';
+ style-src 'unsafe-inline';
+ img-src data:;
+ base-uri 'none';
+ form-action 'none'">
+
+<link rel="icon" href="data:,">
+
+<title>下一次決策，究竟拿到了什麼？｜Agent Harness Anatomy</title>
+
+<style>
+:root {
+  --paper:#f9f7ef;--page:#fffdf7;--ink:#222823;--muted:#565e55;--line:#cecec0;--rule:#80887b;--green:#204f3d;--light:#e3ebdf;--rust:#9b402b;--serif:Georgia,"Songti TC","PMingLiU","SimSun",serif;
+}
+
+body {
+  font: 100%/1.75 system-ui,Microsoft JhengHei,sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  width: min(46rem,100% - 2.25rem);
+  margin: 1rem auto 4rem;
+}
+
+h1, h2 {
+  font-family: var(--serif);
+  line-height: 1.23;
+}
+
+h1 {
+  font-size: clamp(2rem,7.2vw,3.8rem);
+}
+
+h2 {
+  font-size: clamp(1.5rem,4vw,2rem);
+  margin: 0;
+}
+
+.lead {
+  font-size: 1.16rem;
+}
+
+ol {
+  padding: 0 0 0 1rem;
+  border-left: 2px solid var(--rule);
+  list-style: none;
+}
+
+li {
+  position: relative;
+  background: var(--page);
+  padding: 1rem;
+  margin: 1rem 0;
+  border: 1px solid var(--line);
+}
+
+li::before {
+  content: "";
+  position: absolute;
+  left: -1.45rem;
+  top: 1.5rem;
+  width: .75rem;
+  height: .75rem;
+  border-radius: 50%;
+  background: var(--rust);
+}
+
+a, summary {
+  color: var(--green);
+  display: block;
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -10rem;
+  padding: .45rem .8rem;
+  background: var(--page);
+  border: 1px solid var(--green);
+  z-index: 10;
+}
+
+.skip:focus {
+  top: .75rem;
+}
+
+.brand {
+  display: block;
+  color: var(--green);
+  font: 700 1.15rem var(--serif);
+  letter-spacing: -.025em;
+  margin-bottom: .35rem;
+}
+
+summary {
+  display: list-item;
+}
+
+:focus-visible {
+  outline: 3px solid #236ab2;
+  outline-offset: 3px;
+}
+
+.note {
+  font-size: .88rem;
+  color: var(--muted);
+}
+
+code {
+  display: block;
+  overflow-wrap: anywhere;
+  font: .92em/1.6 ui-monospace,Consolas,monospace;
+}
+
+aside {
+  padding: 1rem;
+  background: var(--light);
+}
+
+@media (max-width: 30rem) {
+  .note {
+    font-size: .83rem;
+  }
+
+  .lead {
+    font-size: 1rem;
+  }
+
+  li {
+    padding: .65rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  body {
+    width: calc(100% - 1.5rem);
+  }
+}
+</style>
+</head>
+
+<body>
+<a class="skip" href="#main">跳至正文</a>
+
+<main id="main" tabindex="-1">
+
+<header>
+  <span class="brand">Agent Harness Anatomy ／ 三部曲</span>
+
+  <h1>下一次決策，究竟拿到了什麼？</h1>
+
+  <p class="lead">
+    四個錯誤，可能只給過一次改正的機會。<br>
+    計數歸零，下一次相同呼叫仍可能觸發上限。<br>
+    畫面沒有截斷警告，關鍵錯誤行也可能早已消失。
+  </p>
+
+  <p>
+    先找出足以改判的事件，再決定要加重試、
+    清狀態，還是放寬輸出。
+  </p>
+</header>
+
+<aside>
+  <strong>決策機會 → 仍有效的狀態 → 能讀到的副本</strong>
+  <br>
+  三個獨立受控案例。箭頭表示排查順序，
+  各自的事件可能交錯。
+</aside>
+
+<ol aria-label="三層診斷時間軸">
+
+<li>
+  <h2>01　決策層 · OpenHands</h2>
+  <p>同樣四次失敗，模型在第幾次呼叫前有機會改正？</p>
+  <a href="./ep1/">閱讀第 1 篇 →</a>
+  <p class="note">凍結 SDK 或指定偵測器重放。腳本式 TestLLM 無法證明真實模型會採納提示。</p>
+  <details>
+    <summary>入口 SHA-256</summary>
+    原版
+    <code>c58bdfa2377ba5828ff42004724a61344b5979b72537f654fe3df3f7a099e944</code>
+    發行版
+    <code>705218713676236e0df8559f3102f101b4d93e03058b184a8d8e1a27f6cfc129</code>
+  </details>
+</li>
+
+<li>
+  <h2>02　狀態層 · Cline</h2>
+  <p>按下 Continue 後，兩組都讀到 1，為什麼只有一組送出第六次請求？</p>
+  <a href="./ep2/">閱讀第 2 篇 →</a>
+  <p class="note">離線 SessionRuntime 至 AgentRuntime，使用合成模型與工具。Stop 回覆不代表已撤銷工具。</p>
+  <details>
+    <summary>入口 SHA-256</summary>
+    原版
+    <code>60ab35aa37c534c6f688c9b3f36ba0c189eb8b5804b5d9b0c2e29b75d82ca36a</code>
+    發行版
+    <code>5d3102eedb2904ed722a5a97ba2c27f341d353e7b41450210430a3cc8fa57a29</code>
+  </details>
+</li>
+
+<li>
+  <h2>03　觀測層 · Codex</h2>
+  <p>截斷警告消失了，下一輪就讀得到完整的錯誤行嗎？</p>
+  <a href="./ep3/">閱讀第 3 篇 →</a>
+  <p class="note">隔離 Rust 元件與原碼片段，追到 InputText。未涵蓋完整 PTY、傳輸及模型。重取須有來源或能安全重跑。</p>
+  <details>
+    <summary>入口 SHA-256</summary>
+    原版
+    <code>5177cee4b66e4a523808f5e9ba96b7c16b8566f1d1fdf063043ef8d043fb317f</code>
+    發行版
+    <code>32e63522011b7a852badfaf75d1d6afcd7c04ac2ece60781ae177d72083bb877</code>
+  </details>
+</li>
+
+</ol>
+
+<section>
+  <h2>證據與版本</h2>
+
+  <p>
+    查證時分開記錄「未執行」「未觀測」
+    「已觀測為假」。
+  </p>
+
+  <p>
+    雜湊只核對檔案位元組。
+    實驗結論受各自的執行環境與觀測範圍限制。
+  </p>
+
+  <a href="./manifest.json">
+    檢視發行清單與資產 SHA-256
+  </a>
+</section>
+
+</main>
+</body>
+</html>

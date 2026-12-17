@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy"
+ content="default-src 'none';
+ script-src 'self';
+ style-src 'self' 'unsafe-inline';
+ connect-src 'self';
+ img-src data:;
+ base-uri 'none';
+ form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:,">
+  <title>同樣四次錯誤，這次會停嗎？｜Agent Harness Anatomy</title>
+  <script type="module" crossorigin src="./assets/portal-cdc0986cba4c2154.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/model-DKOpEcTW.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-BhD2gp_R.css">
+<style>
+.tri-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 .65rem;
+width:min(46rem,100% - 2.25rem);margin:.5rem auto;color:var(--muted);font-size:.9rem}
+.tri-nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--green)}
+.tri-nav [aria-current]{font-weight:700;color:var(--ink)}
+.tri-nav a:focus-visible{outline:3px solid #236ab2;outline-offset:3px}
+@media(max-width:22rem){.tri-nav{width:calc(100% - 1.5rem)}}
+</style></head>
+<body>
+  <a class="skip" href="#main">跳至正文</a><nav class="tri-nav" aria-label="三部曲章節"><a href="../">總入口</a><span aria-current="page">01 OpenHands</span><a href="../ep2/">02 Cline</a><a href="../ep3/">03 Codex</a></nav>
+  <header class="mast">
+    <div class="brand">
+      <svg width="32" height="28" viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M2 8 16 1l14 7-14 7Z" fill="currentColor"/><path d="m2 14 14 7 14-7M2 20l14 7 14-7"/>
+      </svg>
+      Agent Harness Anatomy
+    </div>
+    <span>OpenHands SDK</span>
+  </header>
+  <main id="main" tabindex="-1">
+    <header class="hero">
+      <p class="edition">實驗 01 <span></span> 工具呼叫</p>
+      <h1>同樣四次錯誤，<br>這次會停嗎？</h1>
+      <svg class="folio" viewBox="0 0 260 185" fill="none" stroke="currentColor" aria-hidden="true">
+        <defs>
+          <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+            <path d="M0 0v4" stroke-width="1.3"/>
+          </pattern>
+          <g id="slip" stroke-linejoin="round">
+            <path d="M0 0h87l18 18v109H0Z" fill="url(#hatch)" transform="translate(4 4)"/>
+            <path d="M0 0h87l18 18v109H0Z" fill="#fffdf6" stroke-width="1.6"/>
+            <path d="M87 0v18h18" fill="#e1e9db"/>
+            <path d="M13 20h38M13 27h23M13 98h78M13 106h78M13 114h53"/>
+            <circle cx="52" cy="62" r="21" stroke="#a44229" stroke-width="1.4"/>
+            <path d="m44 54 16 16m0-16L44 70" stroke="#a44229" stroke-width="4"/>
+          </g>
+        </defs>
+        <path d="M8 155h245M17 29h226" stroke-dasharray="2 5" opacity=".5"/>
+        <use href="#slip" transform="translate(15 43) rotate(-16)"/>
+        <use href="#slip" transform="translate(64 26) rotate(-6)"/>
+        <use href="#slip" transform="translate(113 18) rotate(5)"/>
+        <use href="#slip" transform="translate(148 29) rotate(14)"/>
+      </svg>
+    </header>
+    <section id="opening" aria-label="預測">
+      <p class="lead">我們讓 TestLLM 送出一則預先寫好的回覆，內含四個同欄驗證失敗的工具呼叫。四次都錯，卻只在一則回覆裡——你猜 SDK 會叫停嗎？</p>
+      <figure class="plate">
+        <figcaption><span>初始分組 <b>[4]</b></span><span>4 次失敗呼叫</span></figcaption>
+        <div id="initial" class="diagram"></div>
+      </figure>
+      <p id="loading" role="status">本頁互動與觀測資料需透過本機 HTTP 預覽載入（直接雙擊開啟會受瀏覽器本地安全限制阻擋）。請從三部曲的 HTTP 首頁進入。下方仍可直接閱讀靜態正文。</p>
+      <noscript>請啟用 JavaScript 並透過 HTTP 開啟這篇互動文章。</noscript>
+      <div id="guess" role="group" aria-label="選擇預測並揭曉" hidden>
+        <button data-guess="none">本輪未介入</button>
+        <button data-guess="nudge">提示修正</button>
+        <button data-guess="stuck">判定卡住</button>
+        <button data-guess="skip" class="link">略過，直接揭曉</button>
+      </div>
+    </section>
+
+    <article id="revealed">
+      <section id="lab" aria-labelledby="answer">
+        <p id="prediction"></p>
+        <h2 id="answer" tabindex="-1"></h2>
+        <p class="challenge">先切開 <b>X2–X3</b>，再猜：把 <b>X3–X4</b> 也切開，會改變哪一輪？</p>
+        <div class="experiment">
+          <div id="diagram" class="diagram"></div>
+          <div id="switches" role="group" aria-label="切換回覆分界"></div>
+          <div class="toolbar">
+            <strong id="group"></strong>
+            <button class="link" id="reset">還原為一則回覆</button>
+          </div>
+          <div id="overview" aria-live="polite" aria-atomic="true"></div>
+          <table>
+            <thead><tr><th scope="col">輪次</th><th scope="col">決策前可見回饋</th><th scope="col">本輪失敗呼叫</th><th scope="col">尾段</th><th scope="col">本輪介入結果</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p class="note" id="state"></p>
+          <div id="current"></div>
+        </div>
+        <p class="note">四次都因 <code>task_tracker</code> 的 <code>task_list.0.status="blocked"</code> 驗證失敗。切換分組會調出實測紀錄，圖中間距不表示牆鐘時間或串行延遲。</p>
+      </section>
+
+      <section class="essay">
+        <p class="edition">01 <span></span> 回饋</p>
+        <h2>四次失敗，有幾次機會改？</h2>
+        <p>第一則回覆送出前，模型還沒看過本題的錯誤。把四個呼叫寫在一起，等驗證結果回來，四個決定都已經做完。切成 <code>[2,2]</code>，第二輪就能看到 X1、X2 的錯誤。即使拆成四則回覆，也最多只有<strong>三次</strong>能參考前錯的決策機會。</p>
+        <p>切縫上的「回饋 ↵」表示下一輪能看見哪些訊息。這裡用腳本化 TestLLM 跑固定版 SDK，無法量出模型有沒有理解或採用回饋。</p>
+        <h3>偵測器怎麼數？</h3>
+        <p>先用 <code>call_id</code> 把錯誤配回呼叫，再從最後一個失敗往前找。這組結構化錯誤要匹配工具、錯誤類型 <code>type</code> 和正規化後的欄位位置 <code>loc</code>。遇到不匹配的就停，留下連續匹配的失敗尾段。</p>
+        <p>尾段從 1 算起，相鄰兩次匹配失敗的 <code>response_id</code> 不同才加 1。預設門檻下，尾段到 3 且最新錯誤尚未提示時，SDK 會寫入一則環境提示，這次就跳過停止檢查。</p>
+        <div data-proof="g-2-1-1"></div>
+      </section>
+
+      <section class="essay">
+        <p class="edition">02 <span></span> 停止順序</p>
+        <h2>都進入 STUCK，哪條規則先命中？</h2>
+        <p>看 <code>[1,1,1,1]</code>。第三輪的事件 #9 是環境提示。第四輪的 #10、#11 卻又出現同一個呼叫和錯誤。</p>
+        <p>原參數先命中「動作和結果都重複」。只換有效的 title，動作就不同了，這次才由「連續同類錯誤」叫停。</p>
+        <div class="contrast">
+          <div>
+            <h3>原參數</h3>
+            <p>第四輪先命中 <code>_is_stuck_repeating_action_observation</code>，立即短路返回。<code>_is_stuck_repeating_action_error</code> 未被呼叫。</p>
+            <div data-proof="g-1-1-1-1"></div>
+          </div>
+          <div>
+            <h3>只改每輪有效的 title</h3>
+            <p>失敗欄位仍然相同，但動作的參數不同。第一條回傳 <code>false</code>，才輪到 <code>_is_stuck_repeating_action_error</code>。匹配尾段為 4，超過門檻 3，這次由第二條命中。</p>
+            <div data-proof="b-irrelevant-title"></div>
+          </div>
+        </div>
+        <p>兩條路都讓對話進入 <code>STUCK</code>。只看末態，分不出是哪一條讓它停下來。</p>
+      </section>
+
+      <section class="essay">
+        <p class="edition">03 <span></span> 作者反例</p>
+        <h2>如果每一輪都錯在不同欄位呢？</h2>
+        <p>維持四輪、每輪一次失敗，把錯誤移到四個不同欄位。每次往回找，上一輪就不匹配了。</p>
+        <div id="fields"></div>
+        <p>四輪全程未介入。第三輪還從 <code>literal_error</code> 換成 <code>string_type</code>，所以這個反例能排除「只數回覆」的解釋，卻無法單獨量出換欄位的效果。</p>
+        <div data-proof="b-diff-fields-4"></div>
+        <details id="extra">
+          <summary>延伸對照與去重核查</summary>
+          <h3>AABB · 固定錯誤類型</h3>
+          <p>四輪都是 <code>literal_error</code>。前兩輪錯在 status，後兩輪錯在 command。從 plan／blocked 換到 archive／todo，錯值與錯誤文字也隨欄位改變。尾段依序是 1、2、1、2，四輪均未介入。</p>
+          <div data-proof="b-field-switch-aabb"></div>
+          <h3>只換 thought</h3>
+          <p>每輪只改腳本的思考文字，工具參數與失敗相同。第四輪仍由 action–observation 先命中。</p>
+          <div data-proof="b-vary-thought"></div>
+          <h3>同一個錯誤，再問一次</h3>
+          <div id="replay"></div>
+          <p>這次只問獨立偵測器。第三輪兩次查詢的歷史都停在 8 筆，驅動對話稍後才寫入 #9。隔離結果只取自第 4、5 筆檢查的 <code>replay</code>。</p>
+          <div data-proof="b-same-event-recheck"></div>
+        </details>
+      </section>
+
+      <section class="essay" id="cost">
+        <p class="edition">04 <span></span> 取捨</p>
+        <h2>等到下一輪，要付出什麼代價？</h2>
+        <p><strong>E4 觀測</strong>　同一回覆的四次失敗都能在第一輪內發生，SDK 本輪未介入。大批呼叫仍有在回饋前一起失敗的風險。本實驗未測費用，也沒有比較成本控制策略。</p>
+        <div data-proof="g-4"></div>
+        <aside><strong>作者工程建議</strong><p>若需控制成本，建議另設獨立費用上限，或限制單批呼叫數或執行時間。這項建議並非本實驗的量測結論。</p></aside>
+        <p>觀測只到第四次失敗後的檢查。未介入不代表成功，提示不保證修好，<code>STUCK</code> 也不代表永久無法恢復。這些合成紀錄無法推論線上模型的行為。</p>
+        <a href="#answer">回到分組實驗 ↑</a>
+      </section>
+    </article>
+  </main>
+<nav class="tri-nav" aria-label="章末導覽"><a href="../ep2/">下一篇：02 Cline →</a></nav></body>
+</html>

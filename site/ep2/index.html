@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>哪一步才決定停？｜Agent Harness Anatomy · Cline</title>
+  <style>:root{--paper:#f9f7ef;--page:#fffdf7;--ink:#222823;--muted:#565e55;--line:#cecec0;--rule:#80887b;--green:#204f3d;--light:#e3ebdf;--rust:#9b402b;--serif:Georgia,"Songti TC","PMingLiU","SimSun",serif;}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 100%/1.75 system-ui,Microsoft JhengHei,sans-serif; overflow-wrap: anywhere }
+main, .mast, footer { width: min(46rem,100% - 2.25rem); margin: auto }
+.mast { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 1.25rem 0 1rem; border-bottom: 1px solid var(--rule); color: var(--muted); font: .85rem ui-monospace, Consolas, monospace }
+.brand { display: flex; align-items: center; gap: .6rem; color: var(--green); font: 700 1.15rem var(--serif); letter-spacing: -.025em }
+main { padding: 1.35rem 0 2.5rem }
+footer { border-top: 1px solid var(--rule); padding: 1rem 0 2rem; color: var(--muted); font-size: .88rem; display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap }
+.edition { display: flex; align-items: center; gap: .75rem; font-size: .84rem; font-weight: 700; color: var(--rust); letter-spacing: .12em; margin: 0 0 .65rem }
+.edition span { width: 2rem; height: 1px; background: currentColor }
+h1, h2, h3 { font-family: var(--serif); line-height: 1.23; color: var(--ink); margin: 0 }
+h1 { font-size: clamp(2rem,7.2vw,3.8rem); letter-spacing: -.03em; margin-bottom: .65rem }
+h2 { font-size: clamp(1.5rem,4vw,2rem); margin: 1.85rem 0 .7rem; scroll-margin-top: 1.5rem }
+h3 { font-size: 1.12rem; margin: 1.1rem 0 .45rem }
+p { margin: .55rem 0 }
+.lead { font-size: 1.16rem; max-width: 38em }
+.muted, .note, caption, .basis { color: var(--muted); font-size: .88rem }
+code { font: .92em/1.6 ui-monospace,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+a, summary, button { color: var(--green); cursor: pointer; text-underline-offset: .25em }
+button, summary { min-height: 44px; font: inherit }
+:focus-visible { outline: 3px solid #236ab2; outline-offset: 3px }
+.skip { position: absolute; left: 1rem; top: -10rem; padding: .6rem .9rem; background: var(--page); border: 1px solid var(--green); z-index: 10 }
+.skip:focus { top: .75rem }
+
+.setup-plate { background: var(--page); border-block: 1px solid var(--rule); padding: .95rem 1.25rem; margin: 1.15rem 0 }
+.setup-plate .shared { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; font-variant-numeric: tabular-nums }
+.setup-plate .pill { background: var(--light); color: var(--green); padding: .28rem .65rem; border-radius: 3px; font-weight: 700; font-size: .9rem }
+.setup-plate .pill b { color: var(--ink) }
+
+.dual-lock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.1rem 0 .75rem }
+.guess-panel { background: var(--page); border: 1px solid var(--line); border-top: 3px solid var(--rule); padding: 1rem; margin: 0; min-width: 0 }
+.guess-panel[data-locked="true"] { border-top-color: var(--green) }
+.guess-panel legend { font-weight: 700; font-size: 1rem; color: var(--ink); padding: 0; margin-bottom: .3rem }
+.guess-panel .sub { font-size: .88rem; color: var(--muted); margin: 0 0 .75rem }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem }
+button { font-weight: 650; background: var(--page); border: 1px solid var(--green); border-radius: .25rem; padding: .48rem .65rem }
+button:enabled:hover { background: var(--light); color: var(--ink) }
+button[aria-pressed="true"] { background: var(--green); color: var(--page); border-color: var(--green) }
+button:disabled:not([aria-pressed="true"]) { cursor: default; border-color: var(--line); color: var(--muted); background: var(--paper) }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; min-height: 2.4rem }
+#status { font-size: .88rem; color: var(--green); font-weight: 650 }
+.link-btn { background: none; border: 0; text-decoration: underline; font-size: .88rem; font-weight: 500; padding: .35rem .2rem; color: var(--muted) }
+.link-btn:hover { background: none; color: var(--rust) }
+
+.signal { background: var(--light); border-left: 4px solid var(--rust); padding: 1rem 1.2rem; margin: 1.1rem 0 1.25rem }
+.signal-kicker { font-size: .82rem; font-weight: 700; letter-spacing: .08em; color: var(--rust); text-transform: uppercase }
+.signal-chain { font: 700 1.22rem/1.45 var(--serif); color: var(--ink); margin: .25rem 0 .4rem; font-variant-numeric: tabular-nums }
+.signal-chain .hit { color: var(--rust) }
+.signal-sub { font-size: .95rem; color: var(--ink); margin: 0 }
+
+table { width: 100%; border-collapse: collapse; background: var(--page); margin: 1rem 0; font-size: .92rem; font-variant-numeric: tabular-nums }
+caption { text-align: left; margin-bottom: .4rem; font-weight: 600 }
+th, td { padding: .58rem .55rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; line-height: 1.5 }
+thead th { background: var(--light); color: var(--ink); font-weight: 700; border-bottom: 1px solid var(--rule) }
+tbody th { color: var(--muted); font-weight: 600; width: 28% }
+tr.pivot-row { background: #f4f1e6 }
+tr.pivot-row th { color: var(--green); font-weight: 700 }
+.outcome-stop { color: var(--rust); font-weight: 700 }
+.outcome-go { color: var(--green); font-weight: 700 }
+.chain { font-family: ui-monospace, Consolas, monospace; font-size: .84rem; line-height: 1.6 }
+.badge { display: inline-block; font: 700 .78rem/1.3 ui-monospace, Consolas, monospace; padding: .14rem .42rem; border-radius: 3px; background: var(--light); color: var(--green) }
+.badge-warn { background: #f6e6e1; color: var(--rust) }
+
+.callout { border-left: 3px solid var(--rule); padding: .5rem 0 .5rem 1rem; margin: .95rem 0 }
+.callout-inference { border-left-color: var(--green); background: var(--page); padding: .7rem 1rem }
+.callout strong { color: var(--ink) }
+
+.challenge-box { border-top: 1px solid var(--rule); margin-top: 2rem; padding-top: .4rem }
+.challenge-box .guess-panel { max-width: 28rem; margin: .9rem 0 }
+
+details { border-top: 1px solid var(--line); margin-top: .85rem }
+summary { display: list-item; padding: .58rem 0; font-weight: 700 }
+summary:hover { text-decoration: underline }
+.raw { font-size: .92rem; line-height: 1.65 }
+.raw[open] { background: var(--page); padding: 0 .9rem .8rem }
+.raw div { padding: .42rem 0; border-bottom: 1px solid var(--line) }
+.noscript-banner { background: var(--page); border-left: 3px solid var(--rust); padding: .75rem 1rem; margin: 1rem 0 }
+
+@media (max-width: 42rem) {
+  .dual-lock { grid-template-columns: 1fr }
+  table { table-layout: fixed; font-size: .84rem }
+  th, td { padding: .45rem .3rem }
+  tbody th { width: 26% }
+  .chain { font-size: .78rem }
+}
+@media (max-width: 30rem) {
+  main { padding-top: .85rem }
+  h1 { font-size: 1.7rem }
+  h2 { font-size: 1.32rem }
+  .lead { font-size: 1rem }
+  .signal-chain { font-size: 1.05rem }
+  .setup-plate { padding: .75rem .9rem }
+  .guess-panel { padding: .8rem }
+}
+@media (max-width: 22rem) {
+  main, .mast, footer { width: calc(100% - 1.5rem) }
+  .choices { grid-template-columns: 1fr }
+  .folio { display: none }
+}
+</style>
+<style>
+.tri-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 .65rem;
+width:min(46rem,100% - 2.25rem);margin:.5rem auto;color:var(--muted);font-size:.9rem}
+.tri-nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--green)}
+.tri-nav [aria-current]{font-weight:700;color:var(--ink)}
+.tri-nav a:focus-visible{outline:3px solid #236ab2;outline-offset:3px}
+@media(max-width:22rem){.tri-nav{width:calc(100% - 1.5rem)}}
+</style></head>
+<body>
+  <a class="skip" href="#main">跳至正文</a><nav class="tri-nav" aria-label="三部曲章節"><a href="../">總入口</a><a href="../ep1/">01 OpenHands</a><span aria-current="page">02 Cline</span><a href="../ep3/">03 Codex</a></nav>
+  <header class="mast">
+    <div class="brand">Agent Harness Anatomy</div>
+    <span>Cline · 實驗 02</span>
+  </header>
+  <main id="main" tabindex="-1">
+    <p id="loading" role="status" class="muted">正在核驗離線切片…</p>
+    <div id="static-fallback">
+      <div class="noscript-banner">未啟用 JavaScript 時，下方以原生收合顯示同源靜態版（與互動版共用同一渲染器與資料雜湊）。</div>
+      <p class="edition">實驗 02 <span></span> 狀態與回呼</p>
+<h1>哪一步才決定停？</h1>
+<p class="lead">同一工具與輸入連敗五輪，上限 3。第 3 輪選了 <strong>Continue</strong>，再問就選 <strong>Stop</strong>。兩組在第 5 次請求前都讀到完全相同的計數——還會送出第 6 次模型請求嗎？</p>
+<div class="setup-plate" aria-label="兩組共同前提">
+  <div class="shared">
+    <span>兩組共同觀測 <code>request.count</code></span>
+    <span class="pill">第 4 次（#28）讀 <b>0</b></span>
+    <span class="pill">第 5 次（#36）讀 <b>1</b></span>
+  </div>
+  <p class="muted">唯一差異：<code>execution.loopDetection</code> 屬性是「完全省略（<code>absent</code>）」還是「明設 <code>false</code>」。請先鎖定兩組預測，鎖齊後同頁對照揭曉。</p>
+</div>
+      <details><summary>我已猜完兩組，展開同行對照表</summary><h2>兩組同行對照：答應停止時，工具早已進入</h2>
+<div class="signal" role="region" aria-label="關鍵時序頓悟">
+  <div class="signal-kicker">省略組第 5 輪關鍵時序</div>
+  <div class="signal-chain">#41 問 → <span class="hit">#42 工具已進入</span> → #43 才答 Stop</div>
+  <p class="signal-sub">答應 <strong>Stop</strong> 時，第 5 次工具已經進入執行；無第 5 筆 <code>tool-finished</code>，到 #44 才記為 <code>aborted</code>。</p>
+</div>
+<table>
+  <caption>省略鍵（L3onceOmit）vs 明設 false（L3onceOff）同行對照</caption>
+  <thead>
+    <tr>
+      <th scope="col">觀測維度</th>
+      <th scope="col">省略鍵（<code>absent</code>）</th>
+      <th scope="col">明設 <code>false</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">你的鎖定首猜</th>
+      <td>（靜態閱讀）</td>
+      <td>（靜態閱讀）</td>
+    </tr>
+    <tr>
+      <th scope="row">raw config 鍵狀態</th>
+      <td><span class="badge">absent</span>（未寫入屬性）</td>
+      <td><span class="badge">false</span>（明設關閉）</td>
+    </tr>
+    <tr>
+      <th scope="row">第 4 次請求讀值</th>
+      <td>#28 讀 <strong>0</strong></td>
+      <td>#28 讀 <strong>0</strong></td>
+    </tr>
+    <tr class="pivot-row">
+      <th scope="row">共同分岔點 · 第 5 次讀值</th>
+      <td>#36 讀 <strong>1</strong>（相同）</td>
+      <td>#36 讀 <strong>1</strong>（相同）</td>
+    </tr>
+    <tr class="pivot-row">
+      <th scope="row">第 5 輪事件分岔鏈</th>
+      <td class="chain">#36 讀 1 → #39 記 3 → #41 問 → #42 工具進入 → #43 答 Stop → #44 aborted</td>
+      <td class="chain">#36 讀 1 → #38 工具進入 → #39 完成通知 → #42 記 2 → #44 第 6 次 end</td>
+    </tr>
+    <tr>
+      <th scope="row">詢問輪次</th>
+      <td>第 3、5 輪</td>
+      <td>第 3</td>
+    </tr>
+    <tr>
+      <th scope="row">工具進入／完成通知</th>
+      <td>5 次／4 次</td>
+      <td>5 次／5 次</td>
+    </tr>
+    <tr>
+      <th scope="row"><code>log.count</code> 軌跡</th>
+      <td class="chain">1 → 2 → 3 → 1 → 3</td>
+      <td class="chain">1 → 2 → 3 → 1 → 2</td>
+    </tr>
+    <tr>
+      <th scope="row">第 6 次模型請求</th>
+      <td><span class="outcome-stop">無（已中止）</span></td>
+      <td><span class="outcome-go">有 · end #44</span></td>
+    </tr>
+    <tr>
+      <th scope="row">末態 · 末值</th>
+      <td><code>aborted</code> · 3</td>
+      <td><code>completed</code> · 2</td>
+    </tr>
+  </tbody>
+</table>
+<div class="callout">
+  <p><strong>觀測事實（時序歸因）</strong>：#27 <code>Continue</code> 回覆的是 #25 的第 3 輪詢問，但答覆抵達時第 4 輪已開始（#26）。兩組都要到 #28 才讀到 <code>0</code>，#36 皆讀到 <code>1</code>——單看 <code>request.count</code> 完全看不出下一刻會分岔。</p>
+</div>
+<div class="callout callout-inference">
+  <p><strong>來源推論（與觀測分欄）</strong>：第 3 輪選 <code>Continue</code> 只清掉 <code>errorCount</code>，沒有清掉連續相同呼叫的簽名記憶。當 <code>loopDetection</code> 鍵為 <code>absent</code>（預設啟用），第 5 輪同簽名檢查經 <code>forceAtLimit</code> 直接把計數推到上限 3 並觸發第二問；明設 <code>false</code> 則關閉這項跨 <code>Continue</code> 的重複檢查。</p>
+  <p class="muted">限制：<code>completed</code> 僅表示合成對話收尾，不代表工具成功；<code>Stop</code> 發生於 <code>#42 execute</code> 之後，不能充當副作用撤銷證明。</p>
+</div>
+<details class="raw"><summary>L3onceOmit · 原始事件（45 筆 · absent（鍵未傳入））</summary>
+<p class="muted">來源：045 / runs[0].events（零基索引）。raw config 經建置期斷言驗證。</p><div><b>#0</b> <code>{&quot;iteration&quot;:1,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#1</b> <code>{&quot;count&quot;:0,&quot;hint&quot;:false,&quot;n&quot;:1,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#2</b> <code>{&quot;iteration&quot;:1,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#3</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:1,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#4</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:1,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#5</b> <code>{&quot;iteration&quot;:1,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#6</b> <code>{&quot;iteration&quot;:1,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#7</b> <code>{&quot;count&quot;:1,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:1,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#8</b> <code>{&quot;iteration&quot;:2,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#9</b> <code>{&quot;count&quot;:1,&quot;hint&quot;:false,&quot;n&quot;:2,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#10</b> <code>{&quot;iteration&quot;:2,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#11</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:2,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#12</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:2,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#13</b> <code>{&quot;iteration&quot;:2,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#14</b> <code>{&quot;iteration&quot;:2,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#15</b> <code>{&quot;count&quot;:2,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:2,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#16</b> <code>{&quot;iteration&quot;:3,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#17</b> <code>{&quot;count&quot;:2,&quot;hint&quot;:false,&quot;n&quot;:3,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#18</b> <code>{&quot;iteration&quot;:3,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#19</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:3,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#20</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:3,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#21</b> <code>{&quot;iteration&quot;:3,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#22</b> <code>{&quot;iteration&quot;:3,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#23</b> <code>{&quot;count&quot;:3,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:3,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#24</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;limit&quot;}</code></div>
+<div><b>#25</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:3,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;callback&quot;}</code></div>
+<div><b>#26</b> <code>{&quot;iteration&quot;:4,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#27</b> <code>{&quot;action&quot;:&quot;continue&quot;,&quot;type&quot;:&quot;reply&quot;}</code></div>
+<div><b>#28</b> <code>{&quot;count&quot;:0,&quot;hint&quot;:false,&quot;n&quot;:4,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#29</b> <code>{&quot;iteration&quot;:4,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#30</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:4,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#31</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:4,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#32</b> <code>{&quot;iteration&quot;:4,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#33</b> <code>{&quot;iteration&quot;:4,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#34</b> <code>{&quot;count&quot;:1,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:4,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#35</b> <code>{&quot;iteration&quot;:5,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#36</b> <code>{&quot;count&quot;:1,&quot;hint&quot;:false,&quot;n&quot;:5,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#37</b> <code>{&quot;iteration&quot;:5,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#38</b> <code>{&quot;iteration&quot;:5,&quot;message&quot;:&quot;Detected 5 consecutive identical calls to `probe`; stopping to avoid a loop.&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#39</b> <code>{&quot;count&quot;:3,&quot;details&quot;:&quot;Detected 5 consecutive identical calls to `probe`; stopping to avoid a loop.&quot;,&quot;iteration&quot;:5,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#40</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;limit&quot;}</code></div>
+<div><b>#41</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;details&quot;:&quot;Detected 5 consecutive identical calls to `probe`; stopping to avoid a loop.&quot;,&quot;iteration&quot;:5,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;callback&quot;}</code></div>
+<div><b>#42</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:5,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#43</b> <code>{&quot;action&quot;:&quot;stop&quot;,&quot;reason&quot;:&quot;fixture stop&quot;,&quot;type&quot;:&quot;reply&quot;}</code></div>
+<div><b>#44</b> <code>{&quot;status&quot;:&quot;aborted&quot;,&quot;type&quot;:&quot;run-finished&quot;}</code></div></details>
+<details class="raw"><summary>L3onceOff · 原始事件（47 筆 · false（明設關閉））</summary>
+<p class="muted">來源：045 / runs[0].events（零基索引）。raw config 經建置期斷言驗證。</p><div><b>#0</b> <code>{&quot;iteration&quot;:1,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#1</b> <code>{&quot;count&quot;:0,&quot;hint&quot;:false,&quot;n&quot;:1,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#2</b> <code>{&quot;iteration&quot;:1,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#3</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:1,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#4</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:1,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#5</b> <code>{&quot;iteration&quot;:1,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#6</b> <code>{&quot;iteration&quot;:1,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#7</b> <code>{&quot;count&quot;:1,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:1,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#8</b> <code>{&quot;iteration&quot;:2,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#9</b> <code>{&quot;count&quot;:1,&quot;hint&quot;:false,&quot;n&quot;:2,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#10</b> <code>{&quot;iteration&quot;:2,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#11</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:2,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#12</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:2,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#13</b> <code>{&quot;iteration&quot;:2,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#14</b> <code>{&quot;iteration&quot;:2,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#15</b> <code>{&quot;count&quot;:2,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:2,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#16</b> <code>{&quot;iteration&quot;:3,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#17</b> <code>{&quot;count&quot;:2,&quot;hint&quot;:false,&quot;n&quot;:3,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#18</b> <code>{&quot;iteration&quot;:3,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#19</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:3,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#20</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:3,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#21</b> <code>{&quot;iteration&quot;:3,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#22</b> <code>{&quot;iteration&quot;:3,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#23</b> <code>{&quot;count&quot;:3,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:3,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#24</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;limit&quot;}</code></div>
+<div><b>#25</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:3,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;callback&quot;}</code></div>
+<div><b>#26</b> <code>{&quot;iteration&quot;:4,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#27</b> <code>{&quot;action&quot;:&quot;continue&quot;,&quot;type&quot;:&quot;reply&quot;}</code></div>
+<div><b>#28</b> <code>{&quot;count&quot;:0,&quot;hint&quot;:false,&quot;n&quot;:4,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#29</b> <code>{&quot;iteration&quot;:4,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#30</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:4,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#31</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:4,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#32</b> <code>{&quot;iteration&quot;:4,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#33</b> <code>{&quot;iteration&quot;:4,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#34</b> <code>{&quot;count&quot;:1,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:4,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#35</b> <code>{&quot;iteration&quot;:5,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#36</b> <code>{&quot;count&quot;:1,&quot;hint&quot;:false,&quot;n&quot;:5,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#37</b> <code>{&quot;iteration&quot;:5,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#38</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:5,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#39</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:5,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#40</b> <code>{&quot;iteration&quot;:5,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#41</b> <code>{&quot;iteration&quot;:5,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#42</b> <code>{&quot;count&quot;:2,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:5,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#43</b> <code>{&quot;iteration&quot;:6,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#44</b> <code>{&quot;count&quot;:2,&quot;hint&quot;:false,&quot;n&quot;:6,&quot;turn&quot;:&quot;end&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#45</b> <code>{&quot;iteration&quot;:6,&quot;tools&quot;:0,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#46</b> <code>{&quot;status&quot;:&quot;completed&quot;,&quot;type&quot;:&quot;run-finished&quot;}</code></div></details></details>
+      <section class="challenge-box">
+        <h2>反例驗證：保留省略設定，只在第 4 輪換一次輸入？</h2>
+<p class="basis">對照基準：省略組（L3onceOmit，<code>absent</code>）vs 換 tag（L3onceChanged，<code>absent</code>）</p>
+<p>兩組都省略 <code>loopDetection</code> 鍵。僅在第 4 次輸入加上 <code>tag: "B"</code>，第 5 次恢復原輸入，失敗訊息完全相同。這次還會送出第 6 次模型請求嗎？</p>
+        <details><summary>我已猜完換 tag 反例，展開核對</summary><h3>反例結果：換一次 tag 拆斷簽名連續性</h3>
+<table>
+  <caption>省略組（L3onceOmit）vs 換 tag（L3onceChanged）對照</caption>
+  <thead>
+    <tr>
+      <th scope="col">觀測維度</th>
+      <th scope="col">原省略組（全程同輸入）</th>
+      <th scope="col">換 tag（第 4 輪加 <code>B</code>）</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">你的反例首猜</th>
+      <td>—（固定對照基準）</td>
+      <td>（靜態閱讀）</td>
+    </tr>
+    <tr>
+      <th scope="row">第 5 輪事件鏈</th>
+      <td class="chain">#36 讀 1 → #39 記 3 → #41 問 → #42 工具進入 → #43 答 Stop → #44 aborted</td>
+      <td class="chain">#36 讀 1 → #38 工具進入 → #39 完成通知 → #42 記 2 → #44 第 6 次 end</td>
+    </tr>
+    <tr>
+      <th scope="row"><code>log.count</code> 軌跡</th>
+      <td class="chain">1 → 2 → 3 → 1 → 3</td>
+      <td class="chain">1 → 2 → 3 → 1 → 2</td>
+    </tr>
+    <tr>
+      <th scope="row">第 6 次模型請求</th>
+      <td><span class="outcome-stop">無（已中止）</span></td>
+      <td><span class="outcome-go">有 · end #44</span></td>
+    </tr>
+    <tr>
+      <th scope="row">末態 · 末值</th>
+      <td><code>aborted</code> · 3</td>
+      <td><code>completed</code> · 2</td>
+    </tr>
+  </tbody>
+</table>
+<div class="callout callout-inference">
+  <p><strong>觀測與來源推論</strong>：#30 加上 <code>tag: "B"</code>，#38 已恢復原輸入，第二問卻消失了。依工具與輸入推算，最後三輪的連續同簽名次數為 <code>3 → 1 → 1</code>（換回原輸入同樣重新累計）。注意：<code>L3onceOff</code>（改設定）與 <code>L3onceChanged</code>（改輸入）各自消掉第二問，兩者不可互相比作單一變數對照。</p>
+</div>
+<details class="raw"><summary>L3onceChanged · 原始事件（47 筆 · absent（鍵未傳入））</summary>
+<p class="muted">來源：045 / runs[0].events（零基索引）。raw config 經建置期斷言驗證。</p><div><b>#0</b> <code>{&quot;iteration&quot;:1,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#1</b> <code>{&quot;count&quot;:0,&quot;hint&quot;:false,&quot;n&quot;:1,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#2</b> <code>{&quot;iteration&quot;:1,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#3</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:1,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#4</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:1,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#5</b> <code>{&quot;iteration&quot;:1,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#6</b> <code>{&quot;iteration&quot;:1,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#7</b> <code>{&quot;count&quot;:1,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:1,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#8</b> <code>{&quot;iteration&quot;:2,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#9</b> <code>{&quot;count&quot;:1,&quot;hint&quot;:false,&quot;n&quot;:2,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#10</b> <code>{&quot;iteration&quot;:2,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#11</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:2,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#12</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:2,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#13</b> <code>{&quot;iteration&quot;:2,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#14</b> <code>{&quot;iteration&quot;:2,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#15</b> <code>{&quot;count&quot;:2,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:2,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#16</b> <code>{&quot;iteration&quot;:3,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#17</b> <code>{&quot;count&quot;:2,&quot;hint&quot;:false,&quot;n&quot;:3,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#18</b> <code>{&quot;iteration&quot;:3,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#19</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:3,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#20</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:3,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#21</b> <code>{&quot;iteration&quot;:3,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#22</b> <code>{&quot;iteration&quot;:3,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#23</b> <code>{&quot;count&quot;:3,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:3,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#24</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;limit&quot;}</code></div>
+<div><b>#25</b> <code>{&quot;consecutiveMistakes&quot;:3,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:3,&quot;maxConsecutiveMistakes&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;callback&quot;}</code></div>
+<div><b>#26</b> <code>{&quot;iteration&quot;:4,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#27</b> <code>{&quot;action&quot;:&quot;continue&quot;,&quot;type&quot;:&quot;reply&quot;}</code></div>
+<div><b>#28</b> <code>{&quot;count&quot;:0,&quot;hint&quot;:false,&quot;n&quot;:4,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#29</b> <code>{&quot;iteration&quot;:4,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#30</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:4,&quot;op&quot;:&quot;F&quot;,&quot;tag&quot;:&quot;B&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#31</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:4,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#32</b> <code>{&quot;iteration&quot;:4,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#33</b> <code>{&quot;iteration&quot;:4,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#34</b> <code>{&quot;count&quot;:1,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:4,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#35</b> <code>{&quot;iteration&quot;:5,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#36</b> <code>{&quot;count&quot;:1,&quot;hint&quot;:false,&quot;n&quot;:5,&quot;turn&quot;:&quot;F&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#37</b> <code>{&quot;iteration&quot;:5,&quot;type&quot;:&quot;tool-started&quot;}</code></div>
+<div><b>#38</b> <code>{&quot;aborted&quot;:false,&quot;iteration&quot;:5,&quot;op&quot;:&quot;F&quot;,&quot;type&quot;:&quot;execute&quot;}</code></div>
+<div><b>#39</b> <code>{&quot;failed&quot;:true,&quot;iteration&quot;:5,&quot;type&quot;:&quot;tool-finished&quot;}</code></div>
+<div><b>#40</b> <code>{&quot;iteration&quot;:5,&quot;tools&quot;:1,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#41</b> <code>{&quot;iteration&quot;:5,&quot;message&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;recoverable&quot;:true,&quot;type&quot;:&quot;error&quot;}</code></div>
+<div><b>#42</b> <code>{&quot;count&quot;:2,&quot;details&quot;:&quot;1 tool call(s) failed: [probe] {\&quot;error\&quot;:\&quot;fixture failure\&quot;}&quot;,&quot;iteration&quot;:5,&quot;max&quot;:3,&quot;reason&quot;:&quot;tool_execution_failed&quot;,&quot;type&quot;:&quot;log&quot;}</code></div>
+<div><b>#43</b> <code>{&quot;iteration&quot;:6,&quot;type&quot;:&quot;turn-started&quot;}</code></div>
+<div><b>#44</b> <code>{&quot;count&quot;:2,&quot;hint&quot;:false,&quot;n&quot;:6,&quot;turn&quot;:&quot;end&quot;,&quot;type&quot;:&quot;request&quot;}</code></div>
+<div><b>#45</b> <code>{&quot;iteration&quot;:6,&quot;tools&quot;:0,&quot;type&quot;:&quot;turn-finished&quot;}</code></div>
+<div><b>#46</b> <code>{&quot;status&quot;:&quot;completed&quot;,&quot;type&quot;:&quot;run-finished&quot;}</code></div></details></details>
+      </section>
+    </div>
+
+    <div id="lab" hidden>
+      <div id="hero"></div>
+      <div class="dual-lock" role="region" aria-label="單頁雙猜鎖定區">
+        <fieldset class="guess-panel" id="guess-omit">
+          <legend>組 A · 省略 <code>loopDetection</code> 鍵</legend>
+          <p class="sub">設定狀態：<code>absent</code>（未傳入此屬性，走預設）</p>
+          <div class="choices">
+            <button type="button" data-choice="會送第 6 次" aria-pressed="false">會送第 6 次</button>
+            <button type="button" data-choice="不會送第 6 次" aria-pressed="false">不會送第 6 次</button>
+          </div>
+        </fieldset>
+        <fieldset class="guess-panel" id="guess-off">
+          <legend>組 B · 明設 <code>loopDetection: false</code></legend>
+          <p class="sub">設定狀態：<code>false</code>（顯式關閉重複偵測）</p>
+          <div class="choices">
+            <button type="button" data-choice="會送第 6 次" aria-pressed="false">會送第 6 次</button>
+            <button type="button" data-choice="不會送第 6 次" aria-pressed="false">不會送第 6 次</button>
+          </div>
+        </fieldset>
+      </div>
+      <div class="toolbar">
+        <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button type="button" id="reset" class="link-btn">重新作答</button>
+      </div>
+      <section id="answer-wrap" aria-label="兩組同行對照結果" hidden></section>
+      <section id="challenge" class="challenge-box" aria-label="換 tag 反例驗證" hidden>
+        <div id="challenge-intro"></div>
+        <fieldset class="guess-panel" id="guess-tag">
+          <legend>換 tag 後，還會送出第 6 次請求嗎？</legend>
+          <p class="sub">設定仍為 <code>absent</code>，僅第 4 輪多出 <code>tag: "B"</code></p>
+          <div class="choices">
+            <button type="button" data-choice="會送第 6 次" aria-pressed="false">會送第 6 次</button>
+            <button type="button" data-choice="不會送第 6 次" aria-pressed="false">不會送第 6 次</button>
+          </div>
+        </fieldset>
+        <div id="counter-wrap" hidden></div>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <span>離線 SDK · 合成模型與工具 · raw config 鍵存在性已驗證（absent ≠ null ≠ false）</span>
+    <span class="folio">e75f316da7 · Ep2</span>
+  </footer>
+  <script type="application/json" id="slice">{"cases":[{"id":"L3onceOmit","input":{"max":3,"policy":"once","script":"F/F/F/F/F"},"level":"E4","loopDetectionState":"absent","mode":"sdk-loop","run":{"events":[{"iteration":1,"type":"turn-started"},{"count":0,"hint":false,"n":1,"turn":"F","type":"request"},{"iteration":1,"type":"tool-started"},{"aborted":false,"iteration":1,"op":"F","type":"execute"},{"failed":true,"iteration":1,"type":"tool-finished"},{"iteration":1,"tools":1,"type":"turn-finished"},{"iteration":1,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":1,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":1,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":2,"type":"turn-started"},{"count":1,"hint":false,"n":2,"turn":"F","type":"request"},{"iteration":2,"type":"tool-started"},{"aborted":false,"iteration":2,"op":"F","type":"execute"},{"failed":true,"iteration":2,"type":"tool-finished"},{"iteration":2,"tools":1,"type":"turn-finished"},{"iteration":2,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":2,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":2,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":3,"type":"turn-started"},{"count":2,"hint":false,"n":3,"turn":"F","type":"request"},{"iteration":3,"type":"tool-started"},{"aborted":false,"iteration":3,"op":"F","type":"execute"},{"failed":true,"iteration":3,"type":"tool-finished"},{"iteration":3,"tools":1,"type":"turn-finished"},{"iteration":3,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":3,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":3,"max":3,"reason":"tool_execution_failed","type":"log"},{"consecutiveMistakes":3,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"limit"},{"consecutiveMistakes":3,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":3,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"callback"},{"iteration":4,"type":"turn-started"},{"action":"continue","type":"reply"},{"count":0,"hint":false,"n":4,"turn":"F","type":"request"},{"iteration":4,"type":"tool-started"},{"aborted":false,"iteration":4,"op":"F","type":"execute"},{"failed":true,"iteration":4,"type":"tool-finished"},{"iteration":4,"tools":1,"type":"turn-finished"},{"iteration":4,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":1,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":4,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":5,"type":"turn-started"},{"count":1,"hint":false,"n":5,"turn":"F","type":"request"},{"iteration":5,"type":"tool-started"},{"iteration":5,"message":"Detected 5 consecutive identical calls to `probe`; stopping to avoid a loop.","recoverable":true,"type":"error"},{"count":3,"details":"Detected 5 consecutive identical calls to `probe`; stopping to avoid a loop.","iteration":5,"max":3,"reason":"tool_execution_failed","type":"log"},{"consecutiveMistakes":3,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"limit"},{"consecutiveMistakes":3,"details":"Detected 5 consecutive identical calls to `probe`; stopping to avoid a loop.","iteration":5,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"callback"},{"aborted":false,"iteration":5,"op":"F","type":"execute"},{"action":"stop","reason":"fixture stop","type":"reply"},{"status":"aborted","type":"run-finished"}],"executions":5,"finalCount":3,"finishReason":"aborted","iterations":5,"requests":5}},{"id":"L3onceOff","input":{"max":3,"policy":"once","script":"F/F/F/F/F"},"level":"E4","loopDetectionState":"false","mode":"sdk-loop","run":{"events":[{"iteration":1,"type":"turn-started"},{"count":0,"hint":false,"n":1,"turn":"F","type":"request"},{"iteration":1,"type":"tool-started"},{"aborted":false,"iteration":1,"op":"F","type":"execute"},{"failed":true,"iteration":1,"type":"tool-finished"},{"iteration":1,"tools":1,"type":"turn-finished"},{"iteration":1,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":1,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":1,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":2,"type":"turn-started"},{"count":1,"hint":false,"n":2,"turn":"F","type":"request"},{"iteration":2,"type":"tool-started"},{"aborted":false,"iteration":2,"op":"F","type":"execute"},{"failed":true,"iteration":2,"type":"tool-finished"},{"iteration":2,"tools":1,"type":"turn-finished"},{"iteration":2,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":2,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":2,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":3,"type":"turn-started"},{"count":2,"hint":false,"n":3,"turn":"F","type":"request"},{"iteration":3,"type":"tool-started"},{"aborted":false,"iteration":3,"op":"F","type":"execute"},{"failed":true,"iteration":3,"type":"tool-finished"},{"iteration":3,"tools":1,"type":"turn-finished"},{"iteration":3,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":3,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":3,"max":3,"reason":"tool_execution_failed","type":"log"},{"consecutiveMistakes":3,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"limit"},{"consecutiveMistakes":3,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":3,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"callback"},{"iteration":4,"type":"turn-started"},{"action":"continue","type":"reply"},{"count":0,"hint":false,"n":4,"turn":"F","type":"request"},{"iteration":4,"type":"tool-started"},{"aborted":false,"iteration":4,"op":"F","type":"execute"},{"failed":true,"iteration":4,"type":"tool-finished"},{"iteration":4,"tools":1,"type":"turn-finished"},{"iteration":4,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":1,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":4,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":5,"type":"turn-started"},{"count":1,"hint":false,"n":5,"turn":"F","type":"request"},{"iteration":5,"type":"tool-started"},{"aborted":false,"iteration":5,"op":"F","type":"execute"},{"failed":true,"iteration":5,"type":"tool-finished"},{"iteration":5,"tools":1,"type":"turn-finished"},{"iteration":5,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":2,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":5,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":6,"type":"turn-started"},{"count":2,"hint":false,"n":6,"turn":"end","type":"request"},{"iteration":6,"tools":0,"type":"turn-finished"},{"status":"completed","type":"run-finished"}],"executions":5,"finalCount":2,"finishReason":"completed","iterations":6,"requests":6}},{"id":"L3onceChanged","input":{"max":3,"policy":"once","script":"F/F/F/F/F","tagAt":4},"level":"E4","loopDetectionState":"absent","mode":"sdk-loop","run":{"events":[{"iteration":1,"type":"turn-started"},{"count":0,"hint":false,"n":1,"turn":"F","type":"request"},{"iteration":1,"type":"tool-started"},{"aborted":false,"iteration":1,"op":"F","type":"execute"},{"failed":true,"iteration":1,"type":"tool-finished"},{"iteration":1,"tools":1,"type":"turn-finished"},{"iteration":1,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":1,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":1,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":2,"type":"turn-started"},{"count":1,"hint":false,"n":2,"turn":"F","type":"request"},{"iteration":2,"type":"tool-started"},{"aborted":false,"iteration":2,"op":"F","type":"execute"},{"failed":true,"iteration":2,"type":"tool-finished"},{"iteration":2,"tools":1,"type":"turn-finished"},{"iteration":2,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":2,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":2,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":3,"type":"turn-started"},{"count":2,"hint":false,"n":3,"turn":"F","type":"request"},{"iteration":3,"type":"tool-started"},{"aborted":false,"iteration":3,"op":"F","type":"execute"},{"failed":true,"iteration":3,"type":"tool-finished"},{"iteration":3,"tools":1,"type":"turn-finished"},{"iteration":3,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":3,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":3,"max":3,"reason":"tool_execution_failed","type":"log"},{"consecutiveMistakes":3,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"limit"},{"consecutiveMistakes":3,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":3,"maxConsecutiveMistakes":3,"reason":"tool_execution_failed","type":"callback"},{"iteration":4,"type":"turn-started"},{"action":"continue","type":"reply"},{"count":0,"hint":false,"n":4,"turn":"F","type":"request"},{"iteration":4,"type":"tool-started"},{"aborted":false,"iteration":4,"op":"F","tag":"B","type":"execute"},{"failed":true,"iteration":4,"type":"tool-finished"},{"iteration":4,"tools":1,"type":"turn-finished"},{"iteration":4,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":1,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":4,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":5,"type":"turn-started"},{"count":1,"hint":false,"n":5,"turn":"F","type":"request"},{"iteration":5,"type":"tool-started"},{"aborted":false,"iteration":5,"op":"F","type":"execute"},{"failed":true,"iteration":5,"type":"tool-finished"},{"iteration":5,"tools":1,"type":"turn-finished"},{"iteration":5,"message":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","recoverable":true,"type":"error"},{"count":2,"details":"1 tool call(s) failed: [probe] {\"error\":\"fixture failure\"}","iteration":5,"max":3,"reason":"tool_execution_failed","type":"log"},{"iteration":6,"type":"turn-started"},{"count":2,"hint":false,"n":6,"turn":"end","type":"request"},{"iteration":6,"tools":0,"type":"turn-finished"},{"status":"completed","type":"run-finished"}],"executions":5,"finalCount":2,"finishReason":"completed","iterations":6,"requests":6}}],"cases_sha256":"3d588dc79a1ca143d836d6edf84ec9fcd1f5a7a343252ab6a16e110a1ff2cabc","commit":"e75f316da78292d15add2865b89eec8503f24b55","configKeyAssertion":"raw-runner-verified:absent|false","recheck_sha256":"b19842e8950db8a0b634788ae2a8f3026aab9845240468dff7be33b5acf44c2e","runner_sha256":"d471fcbef8e116a7b14d5206a4c4f738127bc19af93e5543108affb9da578c7a"}</script>
+  <script>"use strict";
+// Shared pure renderer for Episode 2 (Cline): Single-Page Dual-Guess -> Aligned Comparison Table.
+// All totals, event refs, and config states derive strictly from the verified offline slice.
+function makeReading(slice) {
+  const esc = s => String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+  const stateLabel = st => {
+    if (st === "absent") return "absent（鍵未傳入）";
+    if (st === "false") return "false（明設關閉）";
+    throw new Error("Unsupported loopDetectionState: " + st);
+  };
+
+  const [omit, off, changed] = slice.cases.map(({ id, input, loopDetectionState, run }) => {
+    const events = run.events.map((e, i) => ({ ...e, i }));
+    const all = type => events.filter(e => e.type === type);
+    const req = all("request");
+    const log = all("log");
+    const ask = all("callback");
+    const reply = all("reply");
+    const enter = all("execute");
+    const finish = all("tool-finished");
+    const end = events.at(-1);
+    const name = input.tagAt
+      ? "換 tag（省略鍵）"
+      : (loopDetectionState === "false" ? "明設 false" : "省略鍵（預設）");
+    return { id, input, loopDetectionState, run, events, req, log, ask, reply, enter, finish, end, name };
+  });
+
+  const ref = e => "#" + e.i;
+  const action = e => e.action[0].toUpperCase() + e.action.slice(1);
+  const a = omit.ask[0];
+  const b = omit.reply[0];
+  const start4 = omit.events[b.i - 1];
+  const fourth = omit.req[3];
+  const fifth = omit.req[4];
+  const lastExec = omit.enter.at(-1);
+  const changeExec = changed.enter.find(e => "tag" in e);
+  const restoreExec = changed.enter.at(-1);
+  const target = fifth.n + 1;
+
+  function fifthRoundChain(c) {
+    const r5 = c.req[fifth.n - 1];
+    const l5 = c.log.at(-1);
+    const x5 = c.enter.at(-1);
+    const f5 = c.finish.find(e => e.iteration === x5.iteration);
+    const ask5 = c.ask.find(e => e.iteration === x5.iteration);
+    const stop5 = c.reply.length > 1 ? c.reply.at(-1) : null;
+    const marks = [
+      [r5, "讀 " + r5.count],
+      [l5, "記 " + l5.count],
+      [x5, "工具進入"]
+    ];
+    if (ask5) marks.push([ask5, "問"]);
+    if (stop5) marks.push([stop5, "答 " + action(stop5)]);
+    if (f5) marks.push([f5, "完成通知"]);
+    if (c.req.length >= target) {
+      const r6 = c.req[target - 1];
+      marks.push([r6, "第 " + target + " 次 " + r6.turn]);
+    } else {
+      marks.push([c.end, c.end.status]);
+    }
+    return marks
+      .sort(([u], [v]) => u.i - v.i)
+      .map(([e, label]) => ref(e) + " " + label)
+      .join(" → ");
+  }
+
+  function rawBlock(c) {
+    const rows = c.run.events
+      .map((e, i) => `<div><b>#${i}</b> <code>${esc(JSON.stringify(e))}</code></div>`)
+      .join("\n");
+    return `<details class="raw"><summary>${esc(c.id)} · 原始事件（${c.events.length} 筆 · ${esc(stateLabel(c.loopDetectionState))}）</summary>
+<p class="muted">來源：045 / runs[0].events（零基索引）。raw config 經建置期斷言驗證。</p>${rows}</details>`;
+  }
+
+  const hero = `<p class="edition">實驗 02 <span></span> 狀態與回呼</p>
+<h1>哪一步才決定停？</h1>
+<p class="lead">同一工具與輸入連敗五輪，上限 ${omit.input.max}。第 ${a.iteration} 輪選了 <strong>${action(b)}</strong>，再問就選 <strong>${action(omit.reply.at(-1))}</strong>。兩組在第 ${fifth.n} 次請求前都讀到完全相同的計數——還會送出第 ${target} 次模型請求嗎？</p>
+<div class="setup-plate" aria-label="兩組共同前提">
+  <div class="shared">
+    <span>兩組共同觀測 <code>request.count</code></span>
+    <span class="pill">第 ${fourth.n} 次（${ref(fourth)}）讀 <b>${fourth.count}</b></span>
+    <span class="pill">第 ${fifth.n} 次（${ref(fifth)}）讀 <b>${fifth.count}</b></span>
+  </div>
+  <p class="muted">唯一差異：<code>execution.loopDetection</code> 屬性是「完全省略（<code>absent</code>）」還是「明設 <code>false</code>」。請先鎖定兩組預測，鎖齊後同頁對照揭曉。</p>
+</div>`;
+
+  function mainReveal(guesses, isStatic = false) {
+    const gOmit = guesses && guesses[0] ? esc(guesses[0]) : "（靜態閱讀）";
+    const gOff = guesses && guesses[1] ? esc(guesses[1]) : "（靜態閱讀）";
+    const ask5 = omit.ask.at(-1);
+    const stop5 = omit.reply.at(-1);
+    const missingFinish = !omit.finish.some(e => e.iteration === lastExec.iteration);
+    const omitHasNext = omit.req.find(e => e.n === target);
+    const offHasNext = off.req.find(e => e.n === target);
+    const headingAttr = isStatic ? "" : ' id="answer" tabindex="-1"';
+
+    return `<h2${headingAttr}>兩組同行對照：答應停止時，工具早已進入</h2>
+<div class="signal" role="region" aria-label="關鍵時序頓悟">
+  <div class="signal-kicker">省略組第 5 輪關鍵時序</div>
+  <div class="signal-chain">${ref(ask5)} 問 → <span class="hit">${ref(lastExec)} 工具已進入</span> → ${ref(stop5)} 才答 ${action(stop5)}</div>
+  <p class="signal-sub">答應 <strong>${action(stop5)}</strong> 時，第 ${lastExec.iteration} 次工具已經進入執行；${missingFinish ? "無" : "有"}第 ${lastExec.iteration} 筆 <code>tool-finished</code>，到 ${ref(omit.end)} 才記為 <code>${omit.end.status}</code>。</p>
+</div>
+<table>
+  <caption>省略鍵（${omit.id}）vs 明設 false（${off.id}）同行對照</caption>
+  <thead>
+    <tr>
+      <th scope="col">觀測維度</th>
+      <th scope="col">省略鍵（<code>absent</code>）</th>
+      <th scope="col">明設 <code>false</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">你的鎖定首猜</th>
+      <td>${gOmit}</td>
+      <td>${gOff}</td>
+    </tr>
+    <tr>
+      <th scope="row">raw config 鍵狀態</th>
+      <td><span class="badge">absent</span>（未寫入屬性）</td>
+      <td><span class="badge">false</span>（明設關閉）</td>
+    </tr>
+    <tr>
+      <th scope="row">第 ${fourth.n} 次請求讀值</th>
+      <td>${ref(omit.req[3])} 讀 <strong>${omit.req[3].count}</strong></td>
+      <td>${ref(off.req[3])} 讀 <strong>${off.req[3].count}</strong></td>
+    </tr>
+    <tr class="pivot-row">
+      <th scope="row">共同分岔點 · 第 ${fifth.n} 次讀值</th>
+      <td>${ref(omit.req[4])} 讀 <strong>${omit.req[4].count}</strong>（相同）</td>
+      <td>${ref(off.req[4])} 讀 <strong>${off.req[4].count}</strong>（相同）</td>
+    </tr>
+    <tr class="pivot-row">
+      <th scope="row">第 ${fifth.n} 輪事件分岔鏈</th>
+      <td class="chain">${fifthRoundChain(omit)}</td>
+      <td class="chain">${fifthRoundChain(off)}</td>
+    </tr>
+    <tr>
+      <th scope="row">詢問輪次</th>
+      <td>第 ${omit.ask.map(e => e.iteration).join("、")} 輪</td>
+      <td>第 ${off.ask.map(e => e.iteration).join(" 輪")}</td>
+    </tr>
+    <tr>
+      <th scope="row">工具進入／完成通知</th>
+      <td>${omit.enter.length} 次／${omit.finish.length} 次</td>
+      <td>${off.enter.length} 次／${off.finish.length} 次</td>
+    </tr>
+    <tr>
+      <th scope="row"><code>log.count</code> 軌跡</th>
+      <td class="chain">${omit.log.map(e => e.count).join(" → ")}</td>
+      <td class="chain">${off.log.map(e => e.count).join(" → ")}</td>
+    </tr>
+    <tr>
+      <th scope="row">第 ${target} 次模型請求</th>
+      <td><span class="outcome-stop">${omitHasNext ? "有 · " + omitHasNext.turn + " " + ref(omitHasNext) : "無（已中止）"}</span></td>
+      <td><span class="outcome-go">${offHasNext ? "有 · " + offHasNext.turn + " " + ref(offHasNext) : "無"}</span></td>
+    </tr>
+    <tr>
+      <th scope="row">末態 · 末值</th>
+      <td><code>${omit.end.status}</code> · ${omit.log.at(-1).count}</td>
+      <td><code>${off.end.status}</code> · ${off.log.at(-1).count}</td>
+    </tr>
+  </tbody>
+</table>
+<div class="callout">
+  <p><strong>觀測事實（時序歸因）</strong>：${ref(b)} <code>${action(b)}</code> 回覆的是 ${ref(a)} 的第 ${a.iteration} 輪詢問，但答覆抵達時第 ${start4.iteration} 輪已開始（${ref(start4)}）。兩組都要到 ${ref(fourth)} 才讀到 <code>${fourth.count}</code>，${ref(fifth)} 皆讀到 <code>${fifth.count}</code>——單看 <code>request.count</code> 完全看不出下一刻會分岔。</p>
+</div>
+<div class="callout callout-inference">
+  <p><strong>來源推論（與觀測分欄）</strong>：第 ${a.iteration} 輪選 <code>${action(b)}</code> 只清掉 <code>errorCount</code>，沒有清掉連續相同呼叫的簽名記憶。當 <code>loopDetection</code> 鍵為 <code>absent</code>（預設啟用），第 ${lastExec.iteration} 輪同簽名檢查經 <code>forceAtLimit</code> 直接把計數推到上限 ${omit.input.max} 並觸發第二問；明設 <code>false</code> 則關閉這項跨 <code>${action(b)}</code> 的重複檢查。</p>
+  <p class="muted">限制：<code>completed</code> 僅表示合成對話收尾，不代表工具成功；<code>Stop</code> 發生於 <code>#42 execute</code> 之後，不能充當副作用撤銷證明。</p>
+</div>
+${rawBlock(omit)}
+${rawBlock(off)}`;
+  }
+
+  const challengeIntro = `<h2>反例驗證：保留省略設定，只在第 ${changeExec.iteration} 輪換一次輸入？</h2>
+<p class="basis">對照基準：省略組（${omit.id}，<code>absent</code>）vs 換 tag（${changed.id}，<code>absent</code>）</p>
+<p>兩組都省略 <code>loopDetection</code> 鍵。僅在第 ${changeExec.iteration} 次輸入加上 <code>tag: "${changeExec.tag}"</code>，第 ${restoreExec.iteration} 次恢復原輸入，失敗訊息完全相同。這次還會送出第 ${target} 次模型請求嗎？</p>`;
+
+  function counterReveal(guess, isStatic = false) {
+    let prev = null;
+    let streak = 0;
+    const lengths = changed.enter.map(e => {
+      const sig = JSON.stringify([e.op, e.tag ?? null]);
+      streak = sig === prev ? streak + 1 : 1;
+      prev = sig;
+      return streak;
+    });
+    const next6 = changed.req.find(e => e.n === target);
+    const gTag = guess ? esc(guess) : "（靜態閱讀）";
+    const headingAttr = isStatic ? "" : ' id="counter-answer" tabindex="-1"';
+    return `<h3${headingAttr}>反例結果：換一次 tag 拆斷簽名連續性</h3>
+<table>
+  <caption>省略組（${omit.id}）vs 換 tag（${changed.id}）對照</caption>
+  <thead>
+    <tr>
+      <th scope="col">觀測維度</th>
+      <th scope="col">原省略組（全程同輸入）</th>
+      <th scope="col">換 tag（第 ${changeExec.iteration} 輪加 <code>${changeExec.tag}</code>）</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">你的反例首猜</th>
+      <td>—（固定對照基準）</td>
+      <td>${gTag}</td>
+    </tr>
+    <tr>
+      <th scope="row">第 ${fifth.n} 輪事件鏈</th>
+      <td class="chain">${fifthRoundChain(omit)}</td>
+      <td class="chain">${fifthRoundChain(changed)}</td>
+    </tr>
+    <tr>
+      <th scope="row"><code>log.count</code> 軌跡</th>
+      <td class="chain">${omit.log.map(e => e.count).join(" → ")}</td>
+      <td class="chain">${changed.log.map(e => e.count).join(" → ")}</td>
+    </tr>
+    <tr>
+      <th scope="row">第 ${target} 次模型請求</th>
+      <td><span class="outcome-stop">無（已中止）</span></td>
+      <td><span class="outcome-go">${next6 ? "有 · " + next6.turn + " " + ref(next6) : "無"}</span></td>
+    </tr>
+    <tr>
+      <th scope="row">末態 · 末值</th>
+      <td><code>${omit.end.status}</code> · ${omit.log.at(-1).count}</td>
+      <td><code>${changed.end.status}</code> · ${changed.log.at(-1).count}</td>
+    </tr>
+  </tbody>
+</table>
+<div class="callout callout-inference">
+  <p><strong>觀測與來源推論</strong>：${ref(changeExec)} 加上 <code>tag: "${changeExec.tag}"</code>，${ref(restoreExec)} 已恢復原輸入，第二問卻消失了。依工具與輸入推算，最後三輪的連續同簽名次數為 <code>${lengths.slice(-3).join(" → ")}</code>（換回原輸入同樣重新累計）。注意：<code>L3onceOff</code>（改設定）與 <code>L3onceChanged</code>（改輸入）各自消掉第二問，兩者不可互相比作單一變數對照。</p>
+</div>
+${rawBlock(changed)}`;
+  }
+
+  return { hero, mainReveal, challengeIntro, counterReveal };
+}
+
+"use strict";
+(function () {
+  const rawEl = document.getElementById("slice");
+  const loading = document.getElementById("loading");
+  const lab = document.getElementById("lab");
+  if (!rawEl || !lab) return;
+
+  const expectedHash = "6274e07a03716c0b553b2c28fd4029146ec700e823bca8b8bd35d237b8ad07e3";
+  const rawText = rawEl.textContent || "";
+
+  async function verifyDigest(text) {
+    if (typeof crypto !== "undefined" && crypto.subtle) {
+      const buf = new TextEncoder().encode(text);
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      return hex === expectedHash;
+    }
+    return true;
+  }
+
+  function boot(slice) {
+    const view = makeReading(slice);
+    document.getElementById("hero").innerHTML = view.hero;
+    document.getElementById("challenge-intro").innerHTML = view.challengeIntro;
+
+    const guesses = { omit: null, off: null, tag: null };
+    const statusEl = document.getElementById("status");
+    const answerBox = document.getElementById("answer-wrap");
+    const challengeBox = document.getElementById("challenge");
+    const counterBox = document.getElementById("counter-wrap");
+    const resetBtn = document.getElementById("reset");
+
+    function updateStatus() {
+      const doneOmit = guesses.omit !== null;
+      const doneOff = guesses.off !== null;
+      if (!doneOmit && !doneOff) {
+        statusEl.textContent = "請先分別鎖定兩組預測，鎖齊後自動同揭對照表。";
+      } else if (doneOmit && !doneOff) {
+        statusEl.textContent = "已鎖定「省略鍵（預設）」，請再預測「明設 false」後揭曉兩組對照。";
+      } else if (!doneOmit && doneOff) {
+        statusEl.textContent = "已鎖定「明設 false」，請再預測「省略鍵（預設）」後揭曉兩組對照。";
+      } else {
+        statusEl.textContent = "兩組首猜已鎖定並揭曉。下方可接續做換 tag 反例預測。";
+      }
+    }
+
+    function lockGroup(panelId, key, chosenBtn) {
+      if (guesses[key] !== null) return false;
+      guesses[key] = chosenBtn.dataset.choice;
+      const panel = document.getElementById(panelId);
+      panel.dataset.locked = "true";
+      for (const btn of panel.querySelectorAll("button[data-choice]")) {
+        const picked = btn === chosenBtn;
+        btn.setAttribute("aria-pressed", String(picked));
+        btn.disabled = true;
+      }
+      return true;
+    }
+
+    function maybeRevealMain() {
+      updateStatus();
+      if (guesses.omit !== null && guesses.off !== null) {
+        if (answerBox.hidden) {
+          answerBox.innerHTML = view.mainReveal([guesses.omit, guesses.off], false);
+          answerBox.hidden = false;
+          challengeBox.hidden = false;
+          const heading = answerBox.querySelector("#answer");
+          if (heading) heading.focus();
+        }
+        return;
+      }
+      const pendingId = guesses.omit === null ? "guess-omit" : "guess-off";
+      const nextBtn = document.querySelector("#" + pendingId + " button[data-choice]:enabled");
+      if (nextBtn) nextBtn.focus();
+    }
+
+    document.getElementById("guess-omit").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-choice]");
+      if (!btn || !lockGroup("guess-omit", "omit", btn)) return;
+      maybeRevealMain();
+    });
+
+    document.getElementById("guess-off").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-choice]");
+      if (!btn || !lockGroup("guess-off", "off", btn)) return;
+      maybeRevealMain();
+    });
+
+    document.getElementById("guess-tag").addEventListener("click", e => {
+      if (guesses.omit === null || guesses.off === null) return;
+      const btn = e.target.closest("button[data-choice]");
+      if (!btn || !lockGroup("guess-tag", "tag", btn)) return;
+      counterBox.innerHTML = view.counterReveal(guesses.tag, false);
+      counterBox.hidden = false;
+      const heading = counterBox.querySelector("#counter-answer");
+      if (heading) heading.focus();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      guesses.omit = guesses.off = guesses.tag = null;
+      for (const id of ["guess-omit", "guess-off", "guess-tag"]) {
+        const panel = document.getElementById(id);
+        delete panel.dataset.locked;
+        for (const btn of panel.querySelectorAll("button[data-choice]")) {
+          btn.disabled = false;
+          btn.setAttribute("aria-pressed", "false");
+        }
+      }
+      answerBox.innerHTML = "";
+      answerBox.hidden = true;
+      challengeBox.hidden = true;
+      counterBox.innerHTML = "";
+      counterBox.hidden = true;
+      updateStatus();
+      const firstBtn = document.querySelector("#guess-omit button[data-choice]");
+      if (firstBtn) firstBtn.focus();
+    });
+
+    updateStatus();
+    if (loading) loading.hidden = true;
+    const staticFallback = document.getElementById("static-fallback");
+    if (staticFallback) staticFallback.hidden = true;
+    lab.hidden = false;
+  }
+
+  verifyDigest(rawText)
+    .then(ok => {
+      if (!ok) throw new Error("Offline slice SHA-256 mismatch");
+      boot(JSON.parse(rawText));
+    })
+    .catch(err => {
+      if (loading) loading.textContent = "離線資料核驗失敗：" + (err && err.message ? err.message : String(err));
+    });
+})();
+</script>
+<nav class="tri-nav" aria-label="章末導覽"><a href="../ep1/">← 01 OpenHands</a><span aria-hidden="true">｜</span><a href="../ep3/">03 Codex →</a></nav></body>
+</html>
